@@ -107,10 +107,10 @@ Unattended runs also follow these rules:
 
 3. **Verify the command exists on the target server.** CI starts both topologies
    from `tests/dockers/docker-compose.yml`, selecting the image via
-   `tests/dockers/.env.v<X.Y>` (pick the highest numerically: `8.10` > `8.8`):
+   `tests/dockers/.env.v<X.Y>` (pick the highest numerically: `8.12` > `8.8`):
    ```bash
    ls tests/dockers/.env.v* | sort -V | tail -1
-   docker compose --env-file tests/dockers/.env.v8.10 --profile all \
+   docker compose --env-file tests/dockers/.env.v8.12 --profile all \
      -f tests/dockers/docker-compose.yml up -d --wait
    redis-cli -p 6379 INFO server | grep redis_version
    redis-cli -p 6379 MODULE LIST                     # module present + version
@@ -374,7 +374,7 @@ longer read.)
 
 ```bash
 dotnet build src/NRedisStack/NRedisStack.csproj        # all TFMs: netstandard2.0 API use + RS0016
-REDIS_VERSION=8.10.0 dotnet test tests/NRedisStack.Tests/NRedisStack.Tests.csproj -f net8.0 \
+REDIS_VERSION=8.12.0 dotnet test tests/NRedisStack.Tests/NRedisStack.Tests.csproj -f net8.0 \
   --filter "FullyQualifiedName~NRedisStack.Tests.Search.SearchTests.TestAliasList" \
   --logger "console;verbosity=normal"
 dotnet format                                           # CI lint gate (linter.yaml)

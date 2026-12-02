@@ -48,7 +48,7 @@ The tests use two topologies, both started from one compose file: a standalone s
 cluster (three primaries, three replicas) on `16379`-`16384`. The image includes the modules.
 
 ```bash
-docker compose --env-file tests/dockers/.env.v8.10 --profile all -f tests/dockers/docker-compose.yml up -d --wait
+docker compose --env-file tests/dockers/.env.v8.12 --profile all -f tests/dockers/docker-compose.yml up -d --wait
 ```
 
 - `--env-file` picks the Redis version. There is one `tests/dockers/.env.v<X.Y>` per version CI tests.
@@ -70,7 +70,7 @@ and targets older .NET and Redis Stack images, so prefer the steps in this secti
 ## Running tests
 
 ```bash
-REDIS_VERSION=8.10.0 dotnet test tests/NRedisStack.Tests/NRedisStack.Tests.csproj -f net10.0
+REDIS_VERSION=8.12.0 dotnet test tests/NRedisStack.Tests/NRedisStack.Tests.csproj -f net10.0
 ```
 
 Always pass a framework with `-f` (`net8.0`, `net9.0` or `net10.0`); `net481` runs only on Windows.
@@ -81,7 +81,7 @@ theories that run once per topology, so each shows a `standalone` row and a `clu
 **A single test.** Filter by name. `~` is a substring match, so this also runs `TestAliasListAsync`:
 
 ```bash
-REDIS_VERSION=8.10.0 dotnet test tests/NRedisStack.Tests/NRedisStack.Tests.csproj -f net10.0 \
+REDIS_VERSION=8.12.0 dotnet test tests/NRedisStack.Tests/NRedisStack.Tests.csproj -f net10.0 \
   --filter "FullyQualifiedName~NRedisStack.Tests.Search.SearchTests.TestAliasList"
 ```
 
@@ -114,7 +114,9 @@ Other rules the build or the reviewers enforce:
   error, so look for it), then sort the file with `python3 eng/public-api.py`. Do not edit
   `PublicAPI.Shipped.txt`.
 - **No breaking changes to shipped API.** Adding a parameter to an existing method, even an optional one,
-  breaks callers compiled against the previous version. Add an overload and mark the old one `[Obsolete]`.
+  breaks callers compiled against the previous version. Add an overload and keep the old one, marked
+  `[Obsolete]`, `[Browsable(false)]`, `[EditorBrowsable(EditorBrowsableState.Never)]` and
+  `[OverloadResolutionPriority(-1)]` so that new code binds to the new overload; see `ITimeSeriesCommands.Range`.
 - **Sync and async together.** Every command exists on both the sync and the async interface.
 - **XML docs** on new interface members, with a link to the command's page on redis.io.
 - Nullable reference types are on. The library also targets `netstandard2.0`, so use only APIs available there.

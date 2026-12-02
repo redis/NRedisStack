@@ -37,13 +37,13 @@ dotnet format
 python3 eng/public-api.py --check
 
 # start the test Redis: standalone on 6379 and a 6-node cluster on 16379-16384
-docker compose --env-file tests/dockers/.env.v8.10 --profile all -f tests/dockers/docker-compose.yml up -d --wait
+docker compose --env-file tests/dockers/.env.v8.12 --profile all -f tests/dockers/docker-compose.yml up -d --wait
 
 # run all tests on one framework (net481 does not run on Linux)
-REDIS_VERSION=8.10.0 dotnet test tests/NRedisStack.Tests/NRedisStack.Tests.csproj -f net10.0
+REDIS_VERSION=8.12.0 dotnet test tests/NRedisStack.Tests/NRedisStack.Tests.csproj -f net10.0
 
 # run one test (~ is a substring match, so this also runs TestAliasListAsync)
-REDIS_VERSION=8.10.0 dotnet test tests/NRedisStack.Tests/NRedisStack.Tests.csproj -f net10.0 \
+REDIS_VERSION=8.12.0 dotnet test tests/NRedisStack.Tests/NRedisStack.Tests.csproj -f net10.0 \
   --filter "FullyQualifiedName~NRedisStack.Tests.Search.SearchTests.TestAliasList"
 
 # stop the test Redis
@@ -61,7 +61,11 @@ There is no separate typecheck step: the compiler does it, with nullable referen
   `src/NRedisStack/PublicAPI/PublicAPI.Unshipped.txt` only, then sort with `eng/public-api.py`. Never edit
   `PublicAPI.Shipped.txt` and never run `--promote`; that is a release step.
 - **Never change a shipped public signature**, not even by adding an optional parameter: it is a binary break
-  for already-compiled callers. Add an overload and keep the old one working, marked `[Obsolete]`.
+  for already-compiled callers. Add an overload and keep the old one working: mark it `[Obsolete]`,
+  `[Browsable(false)]`, `[EditorBrowsable(EditorBrowsableState.Never)]` and `[OverloadResolutionPriority(-1)]`
+  so new callers always bind to the new overload (`ITimeSeriesCommands.Range` is the model). Without the
+  priority, existing calls can still bind to the obsolete one, and the test project treats CS0612/CS0618 as
+  errors.
 - **Every command declares a command category.** Builders pass a `CommandCategories` value as the first
   `SerializedCommand` argument. The uncategorized constructors are obsolete and that is an error inside the
   library. The category decides whether a command may be retried, so choose it by what a replay would do.
@@ -96,8 +100,8 @@ Always:
 Ask first:
 
 1. Adding or upgrading a dependency.
-2. Editing anything under `.github/`, the test images in `tests/dockers/`, `version.json` or a `<Version>`
-   property.
+2. Editing CI or repository automation under `.github/` (workflows, actions, CODEOWNERS, dependabot,
+   release-drafter), the test images in `tests/dockers/`, `version.json` or a `<Version>` property.
 3. Any change to shipped public API, defaults or error behavior.
 4. Adding a new `[Experimental]` id.
 
