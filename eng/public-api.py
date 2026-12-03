@@ -26,6 +26,8 @@ import sys
 # abstract/override/static/virtual block and a bare one.
 MODIFIERS = ("abstract ", "override ", "static ", "virtual ", "readonly ", "const ", "sealed ")
 
+REMOVED = "*REMOVED*"
+
 
 def sort_key(line):
     s = line
@@ -97,10 +99,18 @@ def main():
 
         rel = os.path.relpath(shipped_path, root)
         entries = list(shipped.entries)
-        promoted = []
+        promoted, removed, emptied = [], [], False
 
         if args.promote and unshipped and unshipped.entries:
-            promoted = list(unshipped.entries)
+            # '*REMOVED*Foo' in unshipped retracts the shipped entry 'Foo': promoting it means dropping
+            # both, not copying the marker across (it means nothing in the shipped file)
+            removed = [e[len(REMOVED):] for e in unshipped.entries if e.startswith(REMOVED)]
+            missing = [e for e in removed if e not in set(entries)]
+            if missing:
+                problems.append(f"{rel}: {len(missing)} removal(s) of API that is not shipped, e.g. {missing[0]}")
+                continue
+            entries = [e for e in entries if e not in set(removed)]
+            promoted = [e for e in unshipped.entries if not e.startswith(REMOVED)]
             # an entry in both files is not something to silently dedupe: the analyzer rejects
             # duplicates (RS0025), and it means one of the two was hand-edited
             clash = [e for e in promoted if e in set(entries)]
@@ -108,10 +118,11 @@ def main():
                 problems.append(f"{rel}: {len(clash)} entr(y/ies) already shipped, e.g. {clash[0]}")
                 continue
             entries += promoted
+            emptied = True
 
         new_shipped = sorted(entries, key=sort_key)
-        if shipped.render(new_shipped) != shipped.render(shipped.entries) or promoted:
-            note = f" (+{len(promoted)} promoted)" if promoted else ""
+        if shipped.render(new_shipped) != shipped.render(shipped.entries) or emptied:
+            note = f" (+{len(promoted)} promoted, -{len(removed)} removed)" if emptied else ""
             changed.append(rel + note)
             if not args.check:
                 shipped.write(new_shipped)
@@ -120,9 +131,9 @@ def main():
             rel_un = os.path.relpath(unshipped_path, root)
             # promoted entries leave; whatever remains is sorted too, so that appending to it from two
             # branches collides less often
-            new_unshipped = [] if promoted else sorted(unshipped.entries, key=sort_key)
+            new_unshipped = [] if emptied else sorted(unshipped.entries, key=sort_key)
             if unshipped.render(new_unshipped) != unshipped.render(unshipped.entries):
-                if not promoted:
+                if not emptied:
                     changed.append(rel_un)
                 if not args.check:
                     unshipped.write(new_unshipped)
