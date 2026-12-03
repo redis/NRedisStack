@@ -445,10 +445,11 @@ public class HybridSearchIntegrationTests(EndpointsFixture endpointsFixture, ITe
     // See CAE-3003.
     //
     // Floor is 8.11, not 8.9: on 8.10, FT.HYBRID with TIMEOUT under the `return` policy can leave the client
-    // blocked forever, with no reply at all (CLIENT LIST shows it parked as flags=b cmd=FT.HYBRID). Reproduced
-    // locally against redislabs/client-libs-test:8.10.0 with a few concurrent connections replaying this query; the
-    // same load against 8.12.0 never stalls. In CI the stall surfaced as a 10s client timeout here, then cascaded:
-    // the next test's FLUSHALL queued behind the never-answered FT.HYBRID on the shared connection and timed out too.
+    // blocked forever, with no reply at all (CLIENT LIST shows it parked as flags=b cmd=FT.HYBRID); see
+    // https://github.com/RediSearch/RediSearch/issues/12748. Reproduced with a few concurrent connections replaying
+    // this query against redislabs/client-libs-test:8.10.0 and 8.10.3 (the latest 8.10 patch, less often); the same
+    // load against 8.12.0 never stalls. In CI the stall surfaced as a 10s client timeout here, then cascaded: the next
+    // test's FLUSHALL queued behind the never-answered FT.HYBRID on the shared connection and timed out too.
     [SkipIfRedisTheory(Comparison.LessThan, "8.11.0", deferVersionCheck: true)]
     [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
     public async Task TestHybridOnTimeoutReturnPopulatesWarnings(string endpointId)
