@@ -610,7 +610,16 @@ public class HybridSearchIntegrationTests(EndpointsFixture endpointsFixture, ITe
         }
     }
 
-    private static void AssertHybridProfileInfo(ProfilingInformation profile)
+    private static void SkipIfHybridProfileUnsupported(IDatabase db)
+    {
+        // FT.PROFILE HYBRID landed in 8.8.0 (RediSearch#8060) and was backported to 8.4.8 (#8261)
+        // and 8.6.7 (#8249), leaving 8.6.0-8.6.6 (including CI's 8.6.3 image) without it.
+        var version = db.Multiplexer.GetServer((RedisKey)"any key").Version;
+        Assert.SkipWhen(version.Major == 8 && version.Minor == 6 && version.Build < 7,
+            $"FT.PROFILE HYBRID was backported to 8.6 in 8.6.7 (server is {version}).");
+    }
+
+    private static void AssertHybridProfileInfo(ProfilingInformation profile, bool expectShardEntries = true)
     {
         Assert.NotNull(profile);
         Assert.NotNull(profile.Info);
@@ -621,19 +630,23 @@ public class HybridSearchIntegrationTests(EndpointsFixture endpointsFixture, ITe
         GreaterThan(shardsIndex, -1);
         GreaterThan(coordinatorIndex, -1);
 
-        var shards = (RedisResult[])info[shardsIndex + 1]!;
-        Assert.NotEmpty(shards);
-        var firstShard = (RedisResult[])shards[0]!;
-        Assert.Contains(firstShard, item => item.ToString() == "SEARCH");
-        Assert.Contains(firstShard, item => item.ToString() == "VSIM");
+        if (expectShardEntries)
+        {
+            var shards = (RedisResult[])info[shardsIndex + 1]!;
+            Assert.NotEmpty(shards);
+            var firstShard = (RedisResult[])shards[0]!;
+            Assert.Contains(firstShard, item => item.ToString() == "SEARCH");
+            Assert.Contains(firstShard, item => item.ToString() == "VSIM");
+        }
     }
 
-    [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "8.8.0", deferVersionCheck: true)]
+    [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "8.4.8", deferVersionCheck: true)]
     [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
     public async Task TestProfileOnHybrid(string endpointId)
     {
         var api = await CreateIndexAsync(endpointId);
         if (api.IsNull) return;
+        SkipIfHybridProfileUnsupported(api.DB);
 #if NET
         var hash = (await api.DB.HashGetAllAsync($"{api.Index}_entry0")).ToDictionary(k => k.Name, v => v.Value);
         var vec = (byte[])hash["vector1"]!;
@@ -662,12 +675,13 @@ public class HybridSearchIntegrationTests(EndpointsFixture endpointsFixture, ITe
 #endif
     }
 
-    [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "8.8.0", deferVersionCheck: true)]
+    [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "8.4.8", deferVersionCheck: true)]
     [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
     public async Task TestProfileOnHybridAsync(string endpointId)
     {
         var api = await CreateIndexAsync(endpointId);
         if (api.IsNull) return;
+        SkipIfHybridProfileUnsupported(api.DB);
 #if NET
         var hash = (await api.DB.HashGetAllAsync($"{api.Index}_entry0")).ToDictionary(k => k.Name, v => v.Value);
         var vec = (byte[])hash["vector1"]!;
@@ -696,12 +710,13 @@ public class HybridSearchIntegrationTests(EndpointsFixture endpointsFixture, ITe
 #endif
     }
 
-    [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "8.8.0", deferVersionCheck: true)]
+    [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "8.4.8", deferVersionCheck: true)]
     [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
     public async Task TestProfileOnHybridEmptyResults(string endpointId)
     {
         var api = await CreateIndexAsync(endpointId, populate: false);
         if (api.IsNull) return;
+        SkipIfHybridProfileUnsupported(api.DB);
 
         var query = new HybridSearchQuery()
             .Search("*")
@@ -718,5 +733,60 @@ public class HybridSearchIntegrationTests(EndpointsFixture endpointsFixture, ITe
         Assert.Empty(asyncProfile.Item1.Results);
         Assert.Empty(asyncProfile.Item1.Warnings);
         AssertHybridProfileInfo(asyncProfile.Item2);
+    }
+
+    // Under search-on-oom=return when memory exceeds maxmemory, RediSearch#8959 (Redis 8.8+) replies
+    // with the wrapped pair shape ({"Results": ..., "Profile": ...} on RESP3; [results, profile] on RESP2).
+    [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "8.8.0", deferVersionCheck: true)]
+    [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
+    public async Task TestProfileOnHybridOnOom(string endpointId)
+    {
+        var api = await CreateIndexAsync(endpointId, populate: false);
+        if (api.IsNull) return;
+
+        var primaries = new List<(IServer Server, string PrevMaxMemory, string PrevOnOom)>();
+        foreach (var endpoint in api.DB.Multiplexer.GetEndPoints())
+        {
+            var server = api.DB.Multiplexer.GetServer(endpoint);
+            if (!server.IsReplica)
+            {
+                var prevMaxMemory = server.ConfigGet("maxmemory").FirstOrDefault().Value ?? "0";
+                var prevOnOom = server.ConfigGet("search-on-oom").FirstOrDefault().Value ?? "return";
+                primaries.Add((server, prevMaxMemory, prevOnOom));
+            }
+        }
+
+        try
+        {
+            foreach (var (server, _, _) in primaries)
+            {
+                server.ConfigSet("search-on-oom", "return");
+                server.ConfigSet("maxmemory", "1");
+            }
+
+            var query = new HybridSearchQuery()
+                .Search("*")
+                .VectorSearch("@vector1", VectorData.Raw(new byte[V1DIM * 2]));
+
+            var syncProfile = api.FT.ProfileOnHybrid(api.Index, query);
+            Assert.Equal(0, syncProfile.Item1.TotalResults);
+            Assert.Empty(syncProfile.Item1.Results);
+            Assert.Contains(syncProfile.Item1.Warnings, w => w.ToLowerInvariant().Contains("memory"));
+            AssertHybridProfileInfo(syncProfile.Item2, expectShardEntries: false);
+
+            var asyncProfile = await api.FT.ProfileOnHybridAsync(api.Index, query);
+            Assert.Equal(0, asyncProfile.Item1.TotalResults);
+            Assert.Empty(asyncProfile.Item1.Results);
+            Assert.Contains(asyncProfile.Item1.Warnings, w => w.ToLowerInvariant().Contains("memory"));
+            AssertHybridProfileInfo(asyncProfile.Item2, expectShardEntries: false);
+        }
+        finally
+        {
+            foreach (var (server, prevMaxMemory, prevOnOom) in primaries)
+            {
+                server.ConfigSet("maxmemory", prevMaxMemory);
+                server.ConfigSet("search-on-oom", prevOnOom);
+            }
+        }
     }
 }

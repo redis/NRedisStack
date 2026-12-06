@@ -1046,7 +1046,8 @@ internal static class ResponseParser
             throw new InvalidOperationException("Invalid null response for FT.PROFILE HYBRID.");
         }
 
-        // Empty/timeout fast-path replies wrap the hybrid reply and profile in an outer pair:
+        // OOM and pre-execution timeout empty replies (RediSearch#8959, Redis 8.8+) wrap the hybrid
+        // reply and profile in an outer pair:
         // RESP3: { "Results": { ... }, "Profile": { ... } }
         // RESP2: [ [ "total_results", ... ], [ "Shards", ... ] ]
         if (result.Resp3Type == ResultType.Map && result.TryGetMapMember("Results", out var wrappedResults))
