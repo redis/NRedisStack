@@ -115,7 +115,7 @@ public static class TimeSeriesAux
 
     public static void AddFilterByTs(this List<object> args, IReadOnlyCollection<TimeStamp>? filter)
     {
-        if (filter != null)
+        if (filter != null && filter.Count != 0)
         {
             args.Add(TimeSeriesArgs.FILTER_BY_TS);
             foreach (var ts in filter)
