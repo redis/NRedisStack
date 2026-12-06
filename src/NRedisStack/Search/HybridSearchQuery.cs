@@ -74,7 +74,7 @@ public sealed partial class HybridSearchQuery
 
     private Combiner? _combiner;
     private string? _combineScoreAlias;
-    internal string? CombineScoreAlias => _combineScoreAlias;
+    internal string? CombineScoreAlias => _combiner is not null ? _combineScoreAlias : null;
 
     /// <summary>
     /// Configure the score fusion method (optional). If not provided, Reciprocal Rank Fusion (RRF) is used with server-side default parameters.

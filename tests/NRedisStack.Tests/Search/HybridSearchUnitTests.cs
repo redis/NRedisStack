@@ -398,8 +398,20 @@ public class HybridSearchUnitTests(ITestOutputHelper log)
     {
         HybridSearchQuery query = new();
         query.Combine(HybridSearchQuery.Combiner.ReciprocalRankFusion(window: 10), "my_combined_alias");
+        Assert.Equal("my_combined_alias", query.CombineScoreAlias);
         query.Combine(HybridSearchQuery.Combiner.ReciprocalRankFusion(window: 10), null);
+        Assert.Null(query.CombineScoreAlias);
         object[] expected = [Index, "COMBINE", "RRF", 2, "WINDOW", 10];
+        Assert.Equivalent(expected, GetArgs(query));
+    }
+
+    [Fact]
+    public void Combine_NullCombinerOmitsEffectiveScoreAlias()
+    {
+        HybridSearchQuery query = new();
+        query.Combine(null!, "my_combined_alias");
+        Assert.Null(query.CombineScoreAlias);
+        object[] expected = [Index];
         Assert.Equivalent(expected, GetArgs(query));
     }
 
