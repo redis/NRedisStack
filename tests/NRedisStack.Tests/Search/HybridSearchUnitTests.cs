@@ -1053,7 +1053,14 @@ public class HybridSearchUnitTests(ITestOutputHelper log)
             RedisResult.Create((RedisValue)"0"),
         });
 
+        var wrappedNullProfile = RedisResult.Create(new[]
+        {
+            withoutProfile,
+            RedisResult.Create(RedisValue.Null),
+        });
+
         Assert.Throws<InvalidOperationException>(() => withoutProfile.ParseProfileHybridResult());
+        Assert.Throws<InvalidOperationException>(() => wrappedNullProfile.ParseProfileHybridResult());
         Assert.Throws<InvalidOperationException>(() => RedisResult.Create(RedisValue.Null).ParseProfileHybridResult());
     }
 }

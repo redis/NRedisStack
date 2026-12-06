@@ -1052,15 +1052,20 @@ internal static class ResponseParser
         // RESP2: [ [ "total_results", ... ], [ "Shards", ... ] ]
         if (result.Resp3Type == ResultType.Map && result.TryGetMapMember("Results", out var wrappedResults))
         {
-            if (!result.TryGetMapMember("Profile", out var wrappedProfile)
-                && !result.TryGetMapMember("profile", out wrappedProfile))
+            if ((!result.TryGetMapMember("Profile", out var wrappedProfile)
+                    && !result.TryGetMapMember("profile", out wrappedProfile))
+                || wrappedProfile.IsNull)
             {
                 throw new InvalidOperationException("Missing key 'Profile' in FT.PROFILE HYBRID response.");
             }
             return new(HybridSearchResult.Parse(wrappedResults), new ProfilingInformation(wrappedProfile));
         }
 
-        if (result.Resp3Type == ResultType.Array && result.Length == 2 && result[0].Resp2Type == ResultType.Array)
+        if (result.Resp3Type == ResultType.Array
+            && result.Length == 2
+            && result[0].Resp2Type == ResultType.Array
+            && result[1].Resp2Type == ResultType.Array
+            && !result[1].IsNull)
         {
             return new(HybridSearchResult.Parse(result[0]), new ProfilingInformation(result[1]));
         }

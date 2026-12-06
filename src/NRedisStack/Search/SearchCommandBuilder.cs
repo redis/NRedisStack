@@ -212,6 +212,10 @@ public static class SearchCommandBuilder
         return new(AggregateCategory(query), FT.PROFILE, args);
     }
 
+    /// <summary>
+    /// Builds an <c>FT.PROFILE &lt;index&gt; HYBRID [LIMITED] QUERY ...</c> command.
+    /// </summary>
+    /// <seealso href="https://redis.io/docs/latest/commands/ft.profile/"/>
     public static SerializedCommand ProfileHybrid(string indexName, HybridSearchQuery query, IReadOnlyDictionary<string, object>? parameters = null, bool limited = false)
     {
         if (query is null) throw new ArgumentNullException(nameof(query));
