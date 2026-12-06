@@ -361,7 +361,17 @@ public class HybridSearchUnitTests(ITestOutputHelper log)
         HybridSearchQuery query = new();
         query.Combine(HybridSearchQuery.Combiner.Linear(0.5, 0.5), "my_combined_alias");
         object[] expected =
-            [Index, "COMBINE", "LINEAR", 4, "ALPHA", 0.5, "BETA", 0.5, "YIELD_SCORE_AS", "my_combined_alias"];
+            [Index, "COMBINE", "LINEAR", 6, "ALPHA", 0.5, "BETA", 0.5, "YIELD_SCORE_AS", "my_combined_alias"];
+        Assert.Equivalent(expected, GetArgs(query));
+    }
+
+    [Fact]
+    public void Combine_Linear_WithWindow_AndAlias()
+    {
+        HybridSearchQuery query = new();
+        query.Combine(HybridSearchQuery.Combiner.Linear(0.4, 0.6, window: 25), "my_combined_alias");
+        object[] expected =
+            [Index, "COMBINE", "LINEAR", 8, "ALPHA", 0.4, "BETA", 0.6, "WINDOW", 25, "YIELD_SCORE_AS", "my_combined_alias"];
         Assert.Equivalent(expected, GetArgs(query));
     }
 
@@ -370,7 +380,38 @@ public class HybridSearchUnitTests(ITestOutputHelper log)
     {
         HybridSearchQuery query = new();
         query.Combine(HybridSearchQuery.Combiner.ReciprocalRankFusion(), "my_combined_alias");
-        object[] expected = [Index, "COMBINE", "RRF", 2, "WINDOW", 20, "YIELD_SCORE_AS", "my_combined_alias"];
+        object[] expected = [Index, "COMBINE", "RRF", 4, "WINDOW", 20, "YIELD_SCORE_AS", "my_combined_alias"];
+        Assert.Equivalent(expected, GetArgs(query));
+    }
+
+    [Fact]
+    public void Combine_Rrf_WithConstant_AndAlias()
+    {
+        HybridSearchQuery query = new();
+        query.Combine(HybridSearchQuery.Combiner.ReciprocalRankFusion(window: 42, constant: 60), "my_combined_alias");
+        object[] expected = [Index, "COMBINE", "RRF", 6, "WINDOW", 42, "CONSTANT", 60.0, "YIELD_SCORE_AS", "my_combined_alias"];
+        Assert.Equivalent(expected, GetArgs(query));
+    }
+
+    [Fact]
+    public void Combine_ClearScoreAlias()
+    {
+        HybridSearchQuery query = new();
+        query.Combine(HybridSearchQuery.Combiner.ReciprocalRankFusion(window: 10), "my_combined_alias");
+        Assert.Equal("my_combined_alias", query.CombineScoreAlias);
+        query.Combine(HybridSearchQuery.Combiner.ReciprocalRankFusion(window: 10), null);
+        Assert.Null(query.CombineScoreAlias);
+        object[] expected = [Index, "COMBINE", "RRF", 2, "WINDOW", 10];
+        Assert.Equivalent(expected, GetArgs(query));
+    }
+
+    [Fact]
+    public void Combine_NullCombinerOmitsEffectiveScoreAlias()
+    {
+        HybridSearchQuery query = new();
+        query.Combine(null!, "my_combined_alias");
+        Assert.Null(query.CombineScoreAlias);
+        object[] expected = [Index];
         Assert.Equivalent(expected, GetArgs(query));
     }
 
@@ -733,7 +774,7 @@ public class HybridSearchUnitTests(ITestOutputHelper log)
             Index, "SEARCH", "foo", "SCORER", "BM25STD.TANH", "BM25STD_TANH_FACTOR", 5, "YIELD_SCORE_AS",
             "text_score_alias", "VSIM", "bar",
             "$v", "KNN", 6, "K", 10, "EF_RUNTIME", 100, "YIELD_DISTANCE_AS", "vector_distance_alias", "FILTER",
-            "@foo:bar", "YIELD_SCORE_AS", "vector_score_alias", "COMBINE", "RRF", 4, "WINDOW", 10, "CONSTANT", 0.5,
+            "@foo:bar", "YIELD_SCORE_AS", "vector_score_alias", "COMBINE", "RRF", 6, "WINDOW", 10, "CONSTANT", 0.5,
             "YIELD_SCORE_AS", "my_combined_alias", "LOAD", 2, "field1", "field2", "GROUPBY", 1, "field1", "REDUCE",
             "QUANTILE", 2, "@field3", 0.5, "AS", "reducer_alias", "APPLY", "@field1 + @field2", "AS", "apply_alias",
             "SORTBY", 3, "field1", "field2", "DESC", "FILTER", "@field1:bar", "LIMIT", 12, 54,
@@ -760,5 +801,97 @@ public class HybridSearchUnitTests(ITestOutputHelper log)
         query.AllowModification();
         query.Limit(9, 10); // fine
         query.Limit(11, 12); // fine
+    }
+
+    [Fact]
+    public void DocumentLoad_DefaultScoreField()
+    {
+        var row = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"__key"),
+            RedisResult.Create((RedisValue)"doc1"),
+            RedisResult.Create((RedisValue)"__score"),
+            RedisResult.Create((RedisValue)"0.42"),
+            RedisResult.Create((RedisValue)"title"),
+            RedisResult.Create((RedisValue)"hello"),
+        });
+
+        var doc = Document.Load(row);
+        Assert.Equal("doc1", doc.Id);
+        Assert.Equal(0.42, doc.Score);
+        Assert.Equal("hello", (string?)doc["title"]);
+        Assert.True(doc["__score"].IsNull);
+        Assert.True(doc["__key"].IsNull);
+    }
+
+    [Fact]
+    public void DocumentLoad_AliasedScorePopulatesScoreAndRetainsProperty()
+    {
+        var row = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"__key"),
+            RedisResult.Create((RedisValue)"doc1"),
+            RedisResult.Create((RedisValue)"cs"),
+            RedisResult.Create((RedisValue)"0.75"),
+            RedisResult.Create((RedisValue)"title"),
+            RedisResult.Create((RedisValue)"hello"),
+        });
+
+        var doc = Document.Load(row, "cs");
+        Assert.Equal("doc1", doc.Id);
+        Assert.Equal(0.75, doc.Score);
+        Assert.Equal(0.75, (double)doc["cs"]);
+        Assert.Equal("hello", (string?)doc["title"]);
+        Assert.True(doc["__key"].IsNull);
+    }
+
+    [Fact]
+    public void DocumentLoad_AliasedScoreWithExplicitUnderscoreScoreRetainsBoth()
+    {
+        var row = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"__key"),
+            RedisResult.Create((RedisValue)"doc1"),
+            RedisResult.Create((RedisValue)"__score"),
+            RedisResult.Create((RedisValue)"99"),
+            RedisResult.Create((RedisValue)"cs"),
+            RedisResult.Create((RedisValue)"0.75"),
+        });
+
+        var doc = Document.Load(row, "cs");
+        Assert.Equal("doc1", doc.Id);
+        Assert.Equal(0.75, doc.Score);
+        Assert.Equal(0.75, (double)doc["cs"]);
+        Assert.Equal(99.0, (double)doc["__score"]);
+    }
+
+    [Fact]
+    public void HybridSearchResultParse_PropagatesScoreAlias()
+    {
+        var docRow = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"__key"),
+            RedisResult.Create((RedisValue)"doc1"),
+            RedisResult.Create((RedisValue)"cs"),
+            RedisResult.Create((RedisValue)"0.5"),
+        });
+
+        var raw = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"total_results"),
+            RedisResult.Create(1L),
+            RedisResult.Create((RedisValue)"results"),
+            RedisResult.Create(new[] { docRow }),
+            RedisResult.Create((RedisValue)"warnings"),
+            RedisResult.Create(Array.Empty<RedisResult>()),
+            RedisResult.Create((RedisValue)"execution_time"),
+            RedisResult.Create((RedisValue)"0.1"),
+        });
+
+        var result = HybridSearchResult.Parse(raw, "cs");
+        Assert.Single(result.Results);
+        Assert.Equal("doc1", result.Results[0].Id);
+        Assert.Equal(0.5, result.Results[0].Score);
+        Assert.Equal(0.5, (double)result.Results[0]["cs"]);
     }
 }

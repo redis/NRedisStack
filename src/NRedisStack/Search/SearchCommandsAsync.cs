@@ -372,6 +372,7 @@ public class SearchCommandsAsync : ISearchCommandsAsync
     {
         query.Validate();
         var args = query.GetArgs(indexName, parameters);
-        return HybridSearchResult.Parse(await _db.ExecuteAsync(query.Command, args));
+        var scoreAlias = query.CombineScoreAlias;
+        return HybridSearchResult.Parse(await _db.ExecuteAsync(query.Command, args), scoreAlias);
     }
 }

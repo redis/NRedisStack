@@ -26,8 +26,7 @@ public sealed partial class HybridSearchQuery
 
         if (_combiner is not null)
         {
-            count += 1 + _combiner.GetOwnArgsCount();
-            if (_combineScoreAlias != null) count += 2;
+            count += 1 + _combiner.GetOwnArgsCount(_combineScoreAlias is not null);
         }
 
         switch (_loadFieldOrFields)
@@ -172,13 +171,7 @@ public sealed partial class HybridSearchQuery
         if (_combiner is not null)
         {
             args.Add("COMBINE");
-            _combiner.AddOwnArgs(args, _pagingCount);
-
-            if (_combineScoreAlias != null)
-            {
-                args.Add("YIELD_SCORE_AS");
-                args.Add(_combineScoreAlias);
-            }
+            _combiner.AddOwnArgs(args, _pagingCount, _combineScoreAlias);
         }
 
         switch (_loadFieldOrFields)
