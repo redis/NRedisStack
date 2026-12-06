@@ -1039,7 +1039,7 @@ internal static class ResponseParser
         return new(aggregateResult, profile);
     }
 
-    public static Tuple<HybridSearchResult, ProfilingInformation> ParseProfileHybridResult(this RedisResult result)
+    public static Tuple<HybridSearchResult, ProfilingInformation> ParseProfileHybridResult(this RedisResult result, string? scoreAlias = null)
     {
         if (result is null || result.IsNull)
         {
@@ -1058,7 +1058,7 @@ internal static class ResponseParser
             {
                 throw new InvalidOperationException("Missing key 'Profile' in FT.PROFILE HYBRID response.");
             }
-            return new(HybridSearchResult.Parse(wrappedResults), new ProfilingInformation(wrappedProfile));
+            return new(HybridSearchResult.Parse(wrappedResults, scoreAlias), new ProfilingInformation(wrappedProfile));
         }
 
         if (result.Resp3Type == ResultType.Array
@@ -1067,13 +1067,13 @@ internal static class ResponseParser
             && result[1].Resp2Type == ResultType.Array
             && !result[1].IsNull)
         {
-            return new(HybridSearchResult.Parse(result[0]), new ProfilingInformation(result[1]));
+            return new(HybridSearchResult.Parse(result[0], scoreAlias), new ProfilingInformation(result[1]));
         }
 
         // Normal FT.PROFILE HYBRID replies carry results and profile at the root:
         // RESP3: { "total_results": ..., "results": [...], "warnings": [...], "execution_time": ..., "Profile": { ... } }
         // RESP2: [ "total_results", ..., "results", [...], "warnings", [...], "execution_time", ..., [ "Shards", ... ] ]
-        var hybridResult = HybridSearchResult.Parse(result, out var profile);
+        var hybridResult = HybridSearchResult.Parse(result, out var profile, scoreAlias);
         if (profile is null
             && result.Resp3Type == ResultType.Array
             && (result.Length & 1) == 1

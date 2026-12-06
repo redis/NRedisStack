@@ -296,8 +296,9 @@ public class SearchCommandsAsync : ISearchCommandsAsync
     /// <inheritdoc/>
     public async Task<Tuple<HybridSearchResult, ProfilingInformation>> ProfileOnHybridAsync(string indexName, HybridSearchQuery query, IReadOnlyDictionary<string, object>? parameters = null, bool limited = false)
     {
-        return (await _db.ExecuteAsync(SearchCommandBuilder.ProfileHybrid(indexName, query, parameters, limited)))
-            .ParseProfileHybridResult();
+        var cmd = SearchCommandBuilder.ProfileHybrid(indexName, query, parameters, limited);
+        var scoreAlias = query.CombineScoreAlias;
+        return (await _db.ExecuteAsync(cmd)).ParseProfileHybridResult(scoreAlias);
     }
 
     /// <inheritdoc/>

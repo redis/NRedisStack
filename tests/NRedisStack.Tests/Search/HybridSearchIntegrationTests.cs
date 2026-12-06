@@ -735,6 +735,44 @@ public class HybridSearchIntegrationTests(EndpointsFixture endpointsFixture, ITe
         AssertHybridProfileInfo(asyncProfile.Item2);
     }
 
+    [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "8.4.8", deferVersionCheck: true)]
+    [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
+    public async Task TestProfileOnHybridWithCombineScoreAlias(string endpointId)
+    {
+        var api = await CreateIndexAsync(endpointId);
+        if (api.IsNull) return;
+        SkipIfHybridProfileUnsupported(api.DB);
+#if NET
+        var hash = (await api.DB.HashGetAllAsync($"{api.Index}_entry0")).ToDictionary(k => k.Name, v => v.Value);
+        var vec = (byte[])hash["vector1"]!;
+
+        var query = new HybridSearchQuery()
+            .Search("Search")
+            .VectorSearch("@vector1", VectorData.Raw(vec))
+            .Combine(HybridSearchQuery.Combiner.ReciprocalRankFusion(), "rrf_score");
+
+        var baseline = api.FT.HybridSearch(api.Index, query);
+        GreaterThan(baseline.TotalResults, 0);
+
+        var syncProfile = api.FT.ProfileOnHybrid(api.Index, query);
+        var asyncProfile = await api.FT.ProfileOnHybridAsync(api.Index, query);
+
+        foreach (var profiled in new[] { syncProfile, asyncProfile })
+        {
+            Assert.Equal(baseline.TotalResults, profiled.Item1.TotalResults);
+            Assert.Equal(baseline.Results.Length, profiled.Item1.Results.Length);
+            Assert.NotEmpty(profiled.Item1.Results);
+            foreach (var row in profiled.Item1.Results)
+            {
+                Assert.False(row["rrf_score"].IsNull);
+                Assert.False(double.IsNaN(row.Score));
+                Assert.Equal((double)row["rrf_score"], row.Score);
+            }
+            AssertHybridProfileInfo(profiled.Item2);
+        }
+#endif
+    }
+
     // Under search-on-oom=return when memory exceeds maxmemory, RediSearch#8959 (Redis 8.8+) replies
     // with the wrapped pair shape ({"Results": ..., "Profile": ...} on RESP3; [results, profile] on RESP2).
     [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "8.8.0", deferVersionCheck: true)]
