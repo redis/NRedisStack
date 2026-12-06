@@ -78,12 +78,14 @@ public sealed partial class HybridSearchQuery
     /// <summary>
     /// Configure the score fusion method (optional). If not provided, Reciprocal Rank Fusion (RRF) is used with server-side default parameters.
     /// </summary>
-    public HybridSearchQuery Combine(Combiner combiner) => Combine(combiner, null!);
+    /// <seealso href="https://redis.io/docs/latest/commands/ft.hybrid/"/>
+    public HybridSearchQuery Combine(Combiner combiner) => Combine(combiner, null);
 
     /// <summary>
-    /// Configure the score fusion method (optional). If not provided, Reciprocal Rank Fusion (RRF) is used with server-side default parameters.
+    /// Configure the score fusion method and an optional alias for the combined score (<c>YIELD_SCORE_AS</c>).
     /// </summary>
-    internal HybridSearchQuery Combine(Combiner combiner, string scoreAlias) // YIELD_SCORE_AS not yet implemented
+    /// <seealso href="https://redis.io/docs/latest/commands/ft.hybrid/"/>
+    public HybridSearchQuery Combine(Combiner combiner, string? scoreAlias)
     {
         ThrowIfFrozen();
         _combiner = combiner;

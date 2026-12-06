@@ -178,8 +178,8 @@ public class HybridSearchIntegrationTests(EndpointsFixture endpointsFixture, ITe
         VectorWithNearestMaxCandidatesWithRatio,
 
         [NotYetImplemented] ExplainScore,
-        [NotYetImplemented] LinearWithScore,
-        [NotYetImplemented] RrfWithScore,
+        LinearWithScore,
+        RrfWithScore,
         [NotYetImplemented] PostFilterByTag,
         [NotYetImplemented] SearchWithComplexScorer,
         [NotYetImplemented] VectorWithRangeAndDistanceAlias,
@@ -359,7 +359,20 @@ public class HybridSearchIntegrationTests(EndpointsFixture endpointsFixture, ITe
             {
                 Assert.NotNull(row.Id);
                 Assert.NotEqual("", row.Id);
-                Assert.False(double.IsNaN(row.Score));
+                switch (scenario)
+                {
+                    case Scenario.LinearWithScore:
+                        Assert.False(row["lin_score"].IsNull);
+                        Assert.False(double.IsNaN((double)row["lin_score"]));
+                        break;
+                    case Scenario.RrfWithScore:
+                        Assert.False(row["rrf_score"].IsNull);
+                        Assert.False(double.IsNaN((double)row["rrf_score"]));
+                        break;
+                    default:
+                        Assert.False(double.IsNaN(row.Score));
+                        break;
+                }
             }
 
             foreach (var prop in row._properties)
@@ -505,5 +518,54 @@ public class HybridSearchIntegrationTests(EndpointsFixture endpointsFixture, ITe
 #else
         await Task.CompletedTask;
 #endif
+    }
+
+    [SkipIfRedisTheory(Comparison.LessThan, "8.3.224", deferVersionCheck: true)]
+    [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
+    public async Task TestCombineYieldScoreAsInApplyAndSortBy(string endpointId)
+    {
+        var api = await CreateIndexAsync(endpointId, populate: true);
+        if (api.IsNull) return;
+
+        var hash = (await api.DB.HashGetAllAsync($"{api.Index}_entry2")).ToDictionary(k => k.Name, v => v.Value);
+        var vec = (byte[])hash["vector1"]!;
+        var text = (string)hash["text1"]!;
+
+        foreach (var (combiner, alias) in new (HybridSearchQuery.Combiner, string)[]
+        {
+            (HybridSearchQuery.Combiner.ReciprocalRankFusion(window: 10, constant: 60), "rrf_score"),
+            (HybridSearchQuery.Combiner.Linear(0.4, 0.6, window: 10), "lin_score"),
+        })
+        {
+            // Intentionally omit @__score from ReturnFields: the YIELD_SCORE_AS alias must be
+            // directly usable in APPLY and SORTBY, and returned on each document.
+            var query = new HybridSearchQuery()
+                .Search(text)
+                .VectorSearch("@vector1", VectorData.Raw(vec))
+                .Combine(combiner, alias)
+                .ReturnFields("@text1", HybridSearchQuery.Fields.Key)
+                .Apply(new($"@{alias} * 2", "doubled"))
+                .SortBy(SortedField.Desc("@doubled"));
+
+            var syncResult = api.FT.HybridSearch(api.Index, query);
+            var asyncResult = await api.FT.HybridSearchAsync(api.Index, query);
+
+            foreach (var result in new[] { syncResult, asyncResult })
+            {
+                Assert.True(result.TotalResults > 0);
+                Assert.NotEmpty(result.Results);
+                double previousDoubled = double.PositiveInfinity;
+                foreach (var row in result.Results)
+                {
+                    Assert.False(row[alias].IsNull, $"Expected combined score alias '{alias}' on result row.");
+                    Assert.False(row["doubled"].IsNull);
+                    var score = (double)row[alias];
+                    var doubled = (double)row["doubled"];
+                    Assert.Equal(score * 2, doubled, precision: 6);
+                    Assert.True(doubled <= previousDoubled);
+                    previousDoubled = doubled;
+                }
+            }
+        }
     }
 }
