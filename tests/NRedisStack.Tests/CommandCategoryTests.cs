@@ -107,6 +107,17 @@ public class CommandCategoryTests
             CommandCategories.Never,
             SearchCommandBuilder.ProfileAggregate("idx", new AggregationRequest("*").Cursor(10))
         },
+        {
+            "FT.PROFILE HYBRID",
+            CommandCategories.ReadOnly,
+            SearchCommandBuilder.ProfileHybrid("idx", new HybridSearchQuery().Search("*").VectorSearch("@v", "$v"))
+        },
+        {
+            // must match FT.AGGREGATE WITHCURSOR: profiling a cursored hybrid search still allocates the cursor
+            "FT.PROFILE HYBRID WITHCURSOR",
+            CommandCategories.Never,
+            SearchCommandBuilder.ProfileHybrid("idx", new HybridSearchQuery().Search("*").VectorSearch("@v", "$v").WithCursor(10))
+        },
 
         // reading a cursor advances it, so a replay skips a page rather than repeating one
         {

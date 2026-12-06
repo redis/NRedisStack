@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using NRedisStack.Search.Aggregation;
+using NRedisStack.Search.Literals;
 using StackExchange.Redis;
 
 namespace NRedisStack.Search;
@@ -17,6 +18,20 @@ public sealed partial class HybridSearchQuery
         AddOwnArgs(args, parameters);
         Debug.Assert(args.Count == count + 1,
             $"Arg count mismatch; check {nameof(GetOwnArgsCount)} ({count}) vs {nameof(AddOwnArgs)} ({args.Count - 1})");
+        return args;
+    }
+
+    internal List<object> GetProfileArgs(string index, IReadOnlyDictionary<string, object>? parameters, bool limited)
+    {
+        _frozen = true;
+        var ownCount = GetOwnArgsCount(parameters);
+        var prefixCount = limited ? 4 : 3;
+        var args = new List<object>(prefixCount + ownCount) { index, SearchArgs.HYBRID };
+        if (limited) args.Add(SearchArgs.LIMITED);
+        args.Add(SearchArgs.QUERY);
+        AddOwnArgs(args, parameters);
+        Debug.Assert(args.Count == prefixCount + ownCount,
+            $"Arg count mismatch; check {nameof(GetOwnArgsCount)} ({ownCount}) vs {nameof(AddOwnArgs)} ({args.Count - prefixCount})");
         return args;
     }
 

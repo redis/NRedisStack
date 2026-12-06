@@ -249,6 +249,13 @@ public class SearchCommands(IDatabase db, int? defaultDialect = 2)
     }
 
     /// <inheritdoc/>
+    public Tuple<HybridSearchResult, ProfilingInformation> ProfileOnHybrid(string indexName, HybridSearchQuery query, IReadOnlyDictionary<string, object>? parameters = null, bool limited = false)
+    {
+        return db.Execute(SearchCommandBuilder.ProfileHybrid(indexName, query, parameters, limited))
+            .ParseProfileHybridResult();
+    }
+
+    /// <inheritdoc/>
     public SearchResult Search(string indexName, Query q)
     {
         SetDefaultDialectIfUnset(q);

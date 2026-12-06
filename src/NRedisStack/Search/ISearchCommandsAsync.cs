@@ -252,6 +252,9 @@ public interface ISearchCommandsAsync
     /// <returns></returns>
     Task<Tuple<AggregationResult, ProfilingInformation>> ProfileOnAggregateAsync(string indexName, AggregationRequest query, bool limited = false);
 
+    /// <inheritdoc cref="ISearchCommands.ProfileOnHybrid"/>
+    Task<Tuple<HybridSearchResult, ProfilingInformation>> ProfileOnHybridAsync(string indexName, HybridSearchQuery query, IReadOnlyDictionary<string, object>? parameters = null, bool limited = false);
+
     /// <summary>
     /// Search the index
     /// </summary>

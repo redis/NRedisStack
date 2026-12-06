@@ -303,6 +303,7 @@ public sealed partial class HybridSearchQuery
     }
 
     private int _cursorCount = -1; // -1: no cursor; 0: default count
+    internal bool IsWithCursor => _cursorCount >= 0;
     private TimeSpan _cursorMaxIdle;
 
     /// <summary>
