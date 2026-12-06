@@ -8,11 +8,10 @@ namespace NRedisStack.Tests.TimeSeries.TestAPI;
 public class TestEmptyFilterByTs
 {
     [Fact]
-    public void AddFilterByTs_Empty_OmitsFilterByTs()
+    public void AddFilterByTs_Empty_Throws()
     {
         var args = new List<object>();
-        args.AddFilterByTs(new List<TimeStamp>());
-        Assert.Empty(args);
+        Assert.Throws<ArgumentException>(() => args.AddFilterByTs(new List<TimeStamp>()));
     }
 
     [Fact]
@@ -24,19 +23,17 @@ public class TestEmptyFilterByTs
     }
 
     [Fact]
-    public void BuildRangeArgs_EmptyFilterByTs_OmitsFilterByTs()
+    public void BuildRangeArgs_EmptyFilterByTs_Throws()
     {
-        var args = TimeSeriesAux.BuildRangeArgs("k", "-", "+", false, new List<TimeStamp>(), null, null, null,
-            default, null, null, false);
-        Assert.DoesNotContain(TimeSeriesArgs.FILTER_BY_TS, args);
+        Assert.Throws<ArgumentException>(() => TimeSeriesAux.BuildRangeArgs("k", "-", "+", false, new List<TimeStamp>(), null, null, null,
+            default, null, null, false));
     }
 
     [Fact]
-    public void BuildMultiRangeArgs_EmptyFilterByTs_OmitsFilterByTs()
+    public void BuildMultiRangeArgs_EmptyFilterByTs_Throws()
     {
-        var args = TimeSeriesAux.BuildMultiRangeArgs("-", "+", new List<string> { "l=v" },
+        Assert.Throws<ArgumentException>(() => TimeSeriesAux.BuildMultiRangeArgs("-", "+", new List<string> { "l=v" },
             TimeSeriesRangeFlags.None, filterByTs: new List<TimeStamp>(), filterByValue: null, selectLabels: null,
-            count: null, align: null, aggregation: default, timeBucket: null, bt: null, groupbyTuple: null);
-        Assert.Equal(new object[] { "-", "+", TimeSeriesArgs.FILTER, "l=v" }, args);
+            count: null, align: null, aggregation: default, timeBucket: null, bt: null, groupbyTuple: null));
     }
 }

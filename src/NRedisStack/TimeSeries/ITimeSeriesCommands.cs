@@ -206,7 +206,7 @@ public interface ITimeSeriesCommands
     /// the compacted value of the latest possibly partial bucket, given that this bucket's start time falls
     /// within [fromTimestamp, toTimestamp]. Without LATEST, TS.MRANGE does not report the latest possibly partial bucket.
     /// When a time series is not a compaction, LATEST is ignored.</param>
-    /// <param name="filterByTs">Optional: List of timestamps to filter the result by specific timestamps</param>
+    /// <param name="filterByTs">Optional: List of timestamps to filter the result by specific timestamps. Must not be empty (pass null for no timestamp filter)</param>
     /// <param name="filterByValue">Optional: Filter result by value using minimum and maximum</param>
     /// <param name="count">Optional: Returned list size.</param>
     /// <param name="align">Optional: Timestamp for alignment control for aggregation.</param>
@@ -276,7 +276,7 @@ public interface ITimeSeriesCommands
     /// the compacted value of the latest possibly partial bucket, given that this bucket's start time falls
     /// within [fromTimestamp, toTimestamp]. Without LATEST, TS.MRANGE does not report the latest possibly partial bucket.
     /// When a time series is not a compaction, LATEST is ignored.</param>
-    /// <param name="filterByTs">Optional: List of timestamps to filter the result by specific timestamps</param>
+    /// <param name="filterByTs">Optional: List of timestamps to filter the result by specific timestamps. Must not be empty (pass null for no timestamp filter)</param>
     /// <param name="filterByValue">Optional: Filter result by value using minimum and maximum</param>
     /// <param name="count">Optional: Returned list size.</param>
     /// <param name="align">Optional: Timestamp for alignment control for aggregation.</param>
@@ -310,7 +310,7 @@ public interface ITimeSeriesCommands
     /// <param name="toTimeStamp">End timestamp for range query, + can be used to express the maximum possible timestamp.</param>
     /// <param name="filter">A sequence of filters</param>
     /// <param name="flags">Optional: combination of <see cref="TimeSeriesRangeFlags"/> modifiers (LATEST, EMPTY, WITHLABELS, EXCLUDEEMPTY).</param>
-    /// <param name="filterByTs">Optional: List of timestamps to filter the result by specific timestamps</param>
+    /// <param name="filterByTs">Optional: List of timestamps to filter the result by specific timestamps. Must not be empty (pass null for no timestamp filter)</param>
     /// <param name="filterByValue">Optional: Filter result by value using minimum and maximum</param>
     /// <param name="selectLabels">Optional: Include in the reply only a subset of the key-value pair labels of a series. Cannot be combined with <see cref="TimeSeriesRangeFlags.WithLabels"/>.</param>
     /// <param name="count">Optional: Maximum number of returned results per time-series.</param>
@@ -388,7 +388,7 @@ public interface ITimeSeriesCommands
     /// the compacted value of the latest possibly partial bucket, given that this bucket's start time falls
     /// within [fromTimestamp, toTimestamp]. Without LATEST, TS.MRANGE does not report the latest possibly partial bucket.
     /// When a time series is not a compaction, LATEST is ignored.</param>
-    /// <param name="filterByTs">Optional: List of timestamps to filter the result by specific timestamps</param>
+    /// <param name="filterByTs">Optional: List of timestamps to filter the result by specific timestamps. Must not be empty (pass null for no timestamp filter)</param>
     /// <param name="filterByValue">Optional: Filter result by value using minimum and maximum</param>
     /// <param name="withLabels">Optional: Include in the reply the label-value pairs that represent metadata labels of the time-series</param>
     /// <param name="selectLabels">Optional: Include in the reply only a subset of the key-value pair labels of a series.</param>
@@ -429,7 +429,7 @@ public interface ITimeSeriesCommands
     /// <param name="toTimeStamp">End timestamp for range query, + can be used to express the maximum possible timestamp.</param>
     /// <param name="filter">A sequence of filters</param>
     /// <param name="flags">Optional: combination of <see cref="TimeSeriesRangeFlags"/> modifiers (LATEST, EMPTY, WITHLABELS, EXCLUDEEMPTY).</param>
-    /// <param name="filterByTs">Optional: List of timestamps to filter the result by specific timestamps</param>
+    /// <param name="filterByTs">Optional: List of timestamps to filter the result by specific timestamps. Must not be empty (pass null for no timestamp filter)</param>
     /// <param name="filterByValue">Optional: Filter result by value using minimum and maximum</param>
     /// <param name="selectLabels">Optional: Include in the reply only a subset of the key-value pair labels of a series. Cannot be combined with <see cref="TimeSeriesRangeFlags.WithLabels"/>.</param>
     /// <param name="count">Optional: Maximum number of returned results per time-series.</param>
@@ -507,7 +507,7 @@ public interface ITimeSeriesCommands
     /// the compacted value of the latest possibly partial bucket, given that this bucket's start time falls
     /// within [fromTimestamp, toTimestamp]. Without LATEST, TS.MRANGE does not report the latest possibly partial bucket.
     /// When a time series is not a compaction, LATEST is ignored.</param>
-    /// <param name="filterByTs">Optional: List of timestamps to filter the result by specific timestamps</param>
+    /// <param name="filterByTs">Optional: List of timestamps to filter the result by specific timestamps. Must not be empty (pass null for no timestamp filter)</param>
     /// <param name="filterByValue">Optional: Filter result by value using minimum and maximum</param>
     /// <param name="withLabels">Optional: Include in the reply the label-value pairs that represent metadata labels of the time-series</param>
     /// <param name="selectLabels">Optional: Include in the reply only a subset of the key-value pair labels of a series.</param>
@@ -591,7 +591,7 @@ public interface ITimeSeriesCommands
     /// <param name="toTimeStamp">End timestamp for the range query; + can be used for the maximum possible timestamp.</param>
     /// <param name="flags">Optional: range modifiers (see <see cref="TimeSeriesRangeFlags"/>). Compatibility is
     /// enforced by the server, not the client.</param>
-    /// <param name="filterByTs">Optional: list of timestamps to filter the result by specific timestamps.</param>
+    /// <param name="filterByTs">Optional: list of timestamps to filter the result by specific timestamps. Must not be empty (pass null for no timestamp filter).</param>
     /// <param name="filterByValue">Optional: filter result by value using minimum and maximum.</param>
     /// <param name="count">Optional: maximum number of pivot rows to return.</param>
     /// <param name="align">Optional: timestamp for alignment control for aggregation.</param>
@@ -624,7 +624,7 @@ public interface ITimeSeriesCommands
     /// <param name="toTimeStamp">End timestamp for the range query; + can be used for the maximum possible timestamp.</param>
     /// <param name="flags">Optional: range modifiers (see <see cref="TimeSeriesRangeFlags"/>). Compatibility is
     /// enforced by the server, not the client.</param>
-    /// <param name="filterByTs">Optional: list of timestamps to filter the result by specific timestamps.</param>
+    /// <param name="filterByTs">Optional: list of timestamps to filter the result by specific timestamps. Must not be empty (pass null for no timestamp filter).</param>
     /// <param name="filterByValue">Optional: filter result by value using minimum and maximum.</param>
     /// <param name="count">Optional: maximum number of pivot rows to return.</param>
     /// <param name="align">Optional: timestamp for alignment control for aggregation.</param>
