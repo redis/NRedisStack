@@ -1,4 +1,5 @@
-﻿using StackExchange.Redis;
+﻿using System.Text;
+using StackExchange.Redis;
 
 namespace NRedisStack.Search;
 
@@ -50,7 +51,10 @@ public class Document
         return ret;
     }
 
-    internal static Document Load(RedisResult src) // used from HybridSearch
+    internal static Document Load(RedisResult src, string? scoreAlias)
+        => Load(src, scoreAlias is not null ? Encoding.UTF8.GetBytes(scoreAlias) : null);
+
+    internal static Document Load(RedisResult src, byte[]? scoreAliasUtf8 = null) // used from HybridSearch
     {
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
         if (src is null || src.IsNull || src.Length < 0) return null!;
@@ -65,14 +69,22 @@ public class Document
             if (key.Resp2Type == ResultType.BulkString && !key.IsNull)
             {
                 var blob = (byte[])key!;
-                switch (blob.Length)
+                if (blob.Length == 5 && "__key"u8.SequenceEqual(blob))
                 {
-                    case 5 when "__key"u8.SequenceEqual(blob):
-                        id = fields[(2 * i) + 1].ToString();
-                        break;
-                    case 7 when "__score"u8.SequenceEqual(blob):
-                        score = (double)fields[(2 * i) + 1];
-                        break;
+                    id = fields[(2 * i) + 1].ToString();
+                }
+                else if (scoreAliasUtf8 is not null)
+                {
+                    if (scoreAliasUtf8.AsSpan().SequenceEqual(blob))
+                    {
+                        var val = fields[(2 * i) + 1];
+                        if (!val.IsNull) score = (double)val;
+                    }
+                }
+                else if (blob.Length == 7 && "__score"u8.SequenceEqual(blob))
+                {
+                    var val = fields[(2 * i) + 1];
+                    if (!val.IsNull) score = (double)val;
                 }
             }
         }
@@ -83,15 +95,15 @@ public class Document
             if (key.Resp2Type == ResultType.BulkString && !key.IsNull)
             {
                 var blob = (byte[])key!;
-                switch (blob.Length)
+                if (blob.Length == 5 && "__key"u8.SequenceEqual(blob))
                 {
-                    case 5 when "__key"u8.SequenceEqual(blob):
-                    case 7 when "__score"u8.SequenceEqual(blob):
-                        break; // skip, already parsed
-                    default:
-                        doc[key.ToString()] = (RedisValue)fields[(2 * i) + 1];
-                        break;
+                    continue; // skip, already parsed
                 }
+                if (scoreAliasUtf8 is null && blob.Length == 7 && "__score"u8.SequenceEqual(blob))
+                {
+                    continue; // skip, already parsed
+                }
+                doc[key.ToString()] = (RedisValue)fields[(2 * i) + 1];
             }
         }
 

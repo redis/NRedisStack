@@ -359,18 +359,16 @@ public class HybridSearchIntegrationTests(EndpointsFixture endpointsFixture, ITe
             {
                 Assert.NotNull(row.Id);
                 Assert.NotEqual("", row.Id);
+                Assert.False(double.IsNaN(row.Score));
                 switch (scenario)
                 {
                     case Scenario.LinearWithScore:
                         Assert.False(row["lin_score"].IsNull);
-                        Assert.False(double.IsNaN((double)row["lin_score"]));
+                        Assert.Equal((double)row["lin_score"], row.Score);
                         break;
                     case Scenario.RrfWithScore:
                         Assert.False(row["rrf_score"].IsNull);
-                        Assert.False(double.IsNaN((double)row["rrf_score"]));
-                        break;
-                    default:
-                        Assert.False(double.IsNaN(row.Score));
+                        Assert.Equal((double)row["rrf_score"], row.Score);
                         break;
                 }
             }
@@ -538,13 +536,15 @@ public class HybridSearchIntegrationTests(EndpointsFixture endpointsFixture, ITe
         })
         {
             // Intentionally omit @__score from ReturnFields: the YIELD_SCORE_AS alias must be
-            // directly usable in APPLY and SORTBY, and returned on each document.
+            // directly usable in APPLY and SORTBY, populate Document.Score, and remain in the document properties.
+            // Also materialize an explicit __score via APPLY to verify Document.Score still reads from the alias
+            // while __score is preserved in properties.
             var query = new HybridSearchQuery()
                 .Search(text)
                 .VectorSearch("@vector1", VectorData.Raw(vec))
                 .Combine(combiner, alias)
                 .ReturnFields("@text1", HybridSearchQuery.Fields.Key)
-                .Apply(new($"@{alias} * 2", "doubled"))
+                .Apply(new($"@{alias} * 2", "doubled"), new("42", "__score"))
                 .SortBy(SortedField.Desc("@doubled"));
 
             var syncResult = api.FT.HybridSearch(api.Index, query);
@@ -561,6 +561,8 @@ public class HybridSearchIntegrationTests(EndpointsFixture endpointsFixture, ITe
                     Assert.False(row["doubled"].IsNull);
                     var score = (double)row[alias];
                     var doubled = (double)row["doubled"];
+                    Assert.Equal(score, row.Score);
+                    Assert.Equal(42.0, (double)row["__score"]);
                     Assert.Equal(score * 2, doubled, precision: 6);
                     Assert.True(doubled <= previousDoubled);
                     previousDoubled = doubled;

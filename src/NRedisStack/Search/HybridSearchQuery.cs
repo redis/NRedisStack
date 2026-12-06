@@ -74,6 +74,7 @@ public sealed partial class HybridSearchQuery
 
     private Combiner? _combiner;
     private string? _combineScoreAlias;
+    internal string? CombineScoreAlias => _combineScoreAlias;
 
     /// <summary>
     /// Configure the score fusion method (optional). If not provided, Reciprocal Rank Fusion (RRF) is used with server-side default parameters.
@@ -84,6 +85,13 @@ public sealed partial class HybridSearchQuery
     /// <summary>
     /// Configure the score fusion method and an optional alias for the combined score (<c>YIELD_SCORE_AS</c>).
     /// </summary>
+    /// <param name="combiner">The score fusion method to apply.</param>
+    /// <param name="scoreAlias">
+    /// Optional alias for the combined score. When specified, the server emits the combined score under this field
+    /// name instead of <c>__score</c>, making it available to <c>APPLY</c>/<c>SORTBY</c> (as <c>@&lt;scoreAlias&gt;</c>);
+    /// <see cref="Document.Score"/> is populated from this alias, and the aliased field is also retained in the
+    /// document's properties.
+    /// </param>
     /// <seealso href="https://redis.io/docs/latest/commands/ft.hybrid/"/>
     public HybridSearchQuery Combine(Combiner combiner, string? scoreAlias)
     {

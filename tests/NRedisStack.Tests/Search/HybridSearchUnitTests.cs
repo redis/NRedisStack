@@ -790,4 +790,96 @@ public class HybridSearchUnitTests(ITestOutputHelper log)
         query.Limit(9, 10); // fine
         query.Limit(11, 12); // fine
     }
+
+    [Fact]
+    public void DocumentLoad_DefaultScoreField()
+    {
+        var row = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"__key"),
+            RedisResult.Create((RedisValue)"doc1"),
+            RedisResult.Create((RedisValue)"__score"),
+            RedisResult.Create((RedisValue)"0.42"),
+            RedisResult.Create((RedisValue)"title"),
+            RedisResult.Create((RedisValue)"hello"),
+        });
+
+        var doc = Document.Load(row);
+        Assert.Equal("doc1", doc.Id);
+        Assert.Equal(0.42, doc.Score);
+        Assert.Equal("hello", (string?)doc["title"]);
+        Assert.True(doc["__score"].IsNull);
+        Assert.True(doc["__key"].IsNull);
+    }
+
+    [Fact]
+    public void DocumentLoad_AliasedScorePopulatesScoreAndRetainsProperty()
+    {
+        var row = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"__key"),
+            RedisResult.Create((RedisValue)"doc1"),
+            RedisResult.Create((RedisValue)"cs"),
+            RedisResult.Create((RedisValue)"0.75"),
+            RedisResult.Create((RedisValue)"title"),
+            RedisResult.Create((RedisValue)"hello"),
+        });
+
+        var doc = Document.Load(row, "cs");
+        Assert.Equal("doc1", doc.Id);
+        Assert.Equal(0.75, doc.Score);
+        Assert.Equal(0.75, (double)doc["cs"]);
+        Assert.Equal("hello", (string?)doc["title"]);
+        Assert.True(doc["__key"].IsNull);
+    }
+
+    [Fact]
+    public void DocumentLoad_AliasedScoreWithExplicitUnderscoreScoreRetainsBoth()
+    {
+        var row = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"__key"),
+            RedisResult.Create((RedisValue)"doc1"),
+            RedisResult.Create((RedisValue)"__score"),
+            RedisResult.Create((RedisValue)"99"),
+            RedisResult.Create((RedisValue)"cs"),
+            RedisResult.Create((RedisValue)"0.75"),
+        });
+
+        var doc = Document.Load(row, "cs");
+        Assert.Equal("doc1", doc.Id);
+        Assert.Equal(0.75, doc.Score);
+        Assert.Equal(0.75, (double)doc["cs"]);
+        Assert.Equal(99.0, (double)doc["__score"]);
+    }
+
+    [Fact]
+    public void HybridSearchResultParse_PropagatesScoreAlias()
+    {
+        var docRow = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"__key"),
+            RedisResult.Create((RedisValue)"doc1"),
+            RedisResult.Create((RedisValue)"cs"),
+            RedisResult.Create((RedisValue)"0.5"),
+        });
+
+        var raw = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"total_results"),
+            RedisResult.Create(1L),
+            RedisResult.Create((RedisValue)"results"),
+            RedisResult.Create(new[] { docRow }),
+            RedisResult.Create((RedisValue)"warnings"),
+            RedisResult.Create(Array.Empty<RedisResult>()),
+            RedisResult.Create((RedisValue)"execution_time"),
+            RedisResult.Create((RedisValue)"0.1"),
+        });
+
+        var result = HybridSearchResult.Parse(raw, "cs");
+        Assert.Single(result.Results);
+        Assert.Equal("doc1", result.Results[0].Id);
+        Assert.Equal(0.5, result.Results[0].Score);
+        Assert.Equal(0.5, (double)result.Results[0]["cs"]);
+    }
 }
