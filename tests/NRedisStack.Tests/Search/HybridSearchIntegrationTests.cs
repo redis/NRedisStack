@@ -103,6 +103,45 @@ public class HybridSearchIntegrationTests(EndpointsFixture endpointsFixture, ITe
 
     [SkipIfRedisTheory(Comparison.LessThan, "8.3.224", deferVersionCheck: true)]
     [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
+    public async Task TestSearchWithBM25StdTanhScorer(string endpointId)
+    {
+        var api = await CreateIndexAsync(endpointId, populate: true);
+        if (api.IsNull) return;
+
+        var hash = (await api.DB.HashGetAllAsync($"{api.Index}_entry2")).ToDictionary(k => k.Name, v => v.Value);
+        var vec = (byte[])hash["vector1"]!;
+        var text = (string)hash["text1"]!;
+
+        // without a factor, FT.HYBRID accepts BM25STD.TANH (it rejects BM25STD_TANH_FACTOR; see Scenario.SearchWithComplexScorer)
+        var query = new HybridSearchQuery()
+            .Search(new(text, scorer: Scorer.BM25StdTanh(), scoreAlias: "text_score"))
+            .VectorSearch("@vector1", VectorData.Raw(vec));
+        WriteArgs(api.Index, query);
+
+        // the text leg's own score is what FT.SEARCH reports for the same text with the same scorer
+        var expected = api.FT.Search(api.Index, new Query(text).SetScorer("BM25STD.TANH").SetWithScores().Limit(0, 100))
+            .Documents.ToDictionary(d => d.Id, d => d.Score);
+        Assert.NotEmpty(expected);
+
+        foreach (var result in new[] { api.FT.HybridSearch(api.Index, query), await api.FT.HybridSearchAsync(api.Index, query) })
+        {
+            int scored = 0;
+            foreach (var row in result.Results)
+            {
+                var textScore = row["text_score"];
+                if (textScore.IsNull) continue; // matched by the vector leg only
+                scored++;
+                var score = (double)textScore;
+                Assert.InRange(score, 0, 1); // tanh-normalized
+                Assert.Equal(expected[row.Id], score, precision: 6);
+            }
+
+            Assert.True(scored > 0, "expected rows scored by the text leg");
+        }
+    }
+
+    [SkipIfRedisTheory(Comparison.LessThan, "8.3.224", deferVersionCheck: true)]
+    [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
     public async Task TestSearch(string endpointId)
     {
         var api = await CreateIndexAsync(endpointId, populate: true);

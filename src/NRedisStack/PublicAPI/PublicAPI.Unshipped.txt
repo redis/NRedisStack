@@ -1,2 +1,3 @@
 #nullable enable
 NRedisStack.Search.HybridSearchQuery.Combine(NRedisStack.Search.HybridSearchQuery.Combiner! combiner, string? scoreAlias) -> NRedisStack.Search.HybridSearchQuery!
+static NRedisStack.Search.Scorer.BM25StdTanh(int? factor = null) -> NRedisStack.Search.Scorer!
