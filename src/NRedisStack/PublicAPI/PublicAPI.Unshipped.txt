@@ -1,4 +1,4 @@
 #nullable enable
-NRedisStack.Search.AggregationRequest.Scorer(string? scorer) -> NRedisStack.Search.AggregationRequest!
+NRedisStack.Search.AggregationRequest.Scorer(NRedisStack.Search.Scorer? scorer) -> NRedisStack.Search.AggregationRequest!
 NRedisStack.Search.HybridSearchQuery.Combine(NRedisStack.Search.HybridSearchQuery.Combiner! combiner, string? scoreAlias) -> NRedisStack.Search.HybridSearchQuery!
 static NRedisStack.Search.Scorer.BM25StdTanh(int? factor = null) -> NRedisStack.Search.Scorer!

@@ -33,7 +33,7 @@ public class ScorerOptionTests
             .AddScores()
             .Load(FieldName.Of("@title"))
             .SortBy(SortedField.Desc("@__score"))
-            .Scorer("BM25STD");
+            .Scorer(Scorer.BM25Std);
 
         object[] expected =
         [
@@ -47,12 +47,30 @@ public class ScorerOptionTests
     }
 
     [Fact]
+    public void AggregationParameterizedScorerEmitsAllScorerArgs()
+    {
+        var request = new AggregationRequest("hello")
+            .AddScores()
+            .Load(FieldName.Of("@title"))
+            .Scorer(Scorer.BM25StdTanh(12));
+
+        object[] expected =
+        [
+            "hello", "SCORER", "BM25STD.TANH", "BM25STD_TANH_FACTOR", 12,
+            "ADDSCORES",
+            "LOAD", 1, "@title"
+        ];
+
+        Assert.Equal(expected, AggregateArgs(request));
+    }
+
+    [Fact]
     public void AggregationScorerWorksAlongsideWithCount()
     {
         var request = new AggregationRequest("hello")
             .AddScores()
             .Load(FieldName.Of("@title"))
-            .Scorer("BM25STD")
+            .Scorer(Scorer.BM25Std)
             .WithCount();
 
         object[] expected =
@@ -69,9 +87,9 @@ public class ScorerOptionTests
     public void AggregationLaterScorerReplacesEarlierOne()
     {
         var request = new AggregationRequest("hello")
-            .Scorer("TFIDF")
+            .Scorer(Scorer.TfIdf)
             .SortBy(SortedField.Desc("@__score"))
-            .Scorer("BM25STD");
+            .Scorer(Scorer.BM25Std);
 
         object[] expected = ["hello", "SCORER", "BM25STD", "SORTBY", 2, "@__score", "DESC"];
 
@@ -82,7 +100,7 @@ public class ScorerOptionTests
     public void AggregationScorerCanBeCleared()
     {
         var request = new AggregationRequest("hello")
-            .Scorer("BM25STD")
+            .Scorer(Scorer.BM25Std)
             .SortBy(SortedField.Desc("@__score"))
             .Scorer(null);
 
@@ -94,14 +112,14 @@ public class ScorerOptionTests
     [Fact]
     public void AggregationScorerChangesTakeEffectWhenRequestIsReused()
     {
-        var request = new AggregationRequest("hello").Scorer("TFIDF");
+        var request = new AggregationRequest("hello").Scorer(Scorer.TfIdf);
         AggregateArgs(request);
 
         request.Scorer(null);
         object[] cleared = ["hello"];
         Assert.Equal(cleared, AggregateArgs(request));
 
-        request.Scorer("BM25STD");
+        request.Scorer(Scorer.BM25Std);
         object[] updated = ["hello", "SCORER", "BM25STD"];
         Assert.Equal(updated, AggregateArgs(request));
     }
@@ -109,9 +127,9 @@ public class ScorerOptionTests
     [Fact]
     public void AggregationScorerLeavesCallerInsertedArgsIntact()
     {
-        var request = new AggregationRequest("hello").Scorer("TFIDF");
+        var request = new AggregationRequest("hello").Scorer(Scorer.TfIdf);
         request.GetArgs().Insert(1, "VERBATIM");
-        request.Scorer("BM25STD");
+        request.Scorer(Scorer.BM25Std);
 
         object[] expected = ["hello", "SCORER", "BM25STD", "VERBATIM"];
 
@@ -124,7 +142,7 @@ public class ScorerOptionTests
         var request = new AggregationRequest("hello")
             .AddScores()
             .Load(FieldName.Of("@title"))
-            .Scorer("BM25STD");
+            .Scorer(Scorer.BM25Std);
 
         object[] expected =
         [

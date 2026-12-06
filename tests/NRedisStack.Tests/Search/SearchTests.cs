@@ -301,33 +301,40 @@ public class SearchTests(EndpointsFixture endpointsFixture, ITestOutputHelper lo
 
         // Set after LOAD and SORTBY, where the server would reject it, to show that it is sent right
         // after the query regardless.
-        AggregationRequest BuildRequest(string scorer) => new AggregationRequest("hello")
+        AggregationRequest BuildRequest(Scorer? scorer) => new AggregationRequest("hello")
             .AddScores()
             .Load(FieldName.Of("@title"))
             .SortBy(SortedField.Desc("@__score"))
             .Scorer(scorer);
 
-        var dismax = ft.Aggregate(index, BuildRequest("DISMAX"));
+        var dismax = ft.Aggregate(index, BuildRequest(Scorer.DisMax));
         Assert.Equal(2, dismax.GetResults().Count);
         Assert.Equal(2.0, dismax.GetRow(0).GetDouble("__score"));
         Assert.Equal(1.0, dismax.GetRow(1).GetDouble("__score"));
 
-        var docScore = ft.Aggregate(index, BuildRequest("DOCSCORE"));
+        var docScore = ft.Aggregate(index, BuildRequest(Scorer.DocScore));
         Assert.Equal(2, docScore.GetResults().Count);
         Assert.Equal(1.0, docScore.GetRow(0).GetDouble("__score"));
         Assert.Equal(1.0, docScore.GetRow(1).GetDouble("__score"));
 
-        var bm25 = ft.Aggregate(index, BuildRequest("BM25STD"));
+        var bm25 = ft.Aggregate(index, BuildRequest(Scorer.BM25Std));
         Assert.Equal(2, bm25.GetResults().Count);
         Assert.True(bm25.GetRow(0).GetDouble("__score") > bm25.GetRow(1).GetDouble("__score"));
         Assert.True(bm25.GetRow(1).GetDouble("__score") > 0);
 
-        var profiled = ft.ProfileOnAggregate(index, BuildRequest("DISMAX"));
+        var tanhTight = ft.Aggregate(index, BuildRequest(Scorer.BM25StdTanh(1)));
+        var tanhWide = ft.Aggregate(index, BuildRequest(Scorer.BM25StdTanh(12)));
+        Assert.True(tanhTight.GetRow(0).GetDouble("__score") > tanhWide.GetRow(0).GetDouble("__score"));
+        Assert.True(tanhWide.GetRow(0).GetDouble("__score") > 0);
+
+        // Clearing back to null omits SCORER and matches the server default
+        var defaultRes = ft.Aggregate(index, BuildRequest(null));
+        var clearedRes = ft.Aggregate(index, BuildRequest(Scorer.DisMax).Scorer(null));
+        Assert.Equal(defaultRes.GetRow(0).GetDouble("__score"), clearedRes.GetRow(0).GetDouble("__score"));
+
+        var profiled = ft.ProfileOnAggregate(index, BuildRequest(Scorer.DisMax));
         Assert.Equal(2.0, profiled.Item1.GetRow(0).GetDouble("__score"));
         Assert.Equal(1.0, profiled.Item1.GetRow(1).GetDouble("__score"));
-
-        var ex = Assert.Throws<RedisServerException>(() => ft.Aggregate(index, BuildRequest("NO_SUCH_SCORER")));
-        Assert.Contains("No such scorer", ex.Message);
     }
 
     [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "8.2.0")]
@@ -342,33 +349,39 @@ public class SearchTests(EndpointsFixture endpointsFixture, ITestOutputHelper lo
         AddDocument(db, new Document("doc2").Set("title", "hello world"));
         AssertIndexSize(ft, index, 2);
 
-        AggregationRequest BuildRequest(string scorer) => new AggregationRequest("hello")
+        AggregationRequest BuildRequest(Scorer? scorer) => new AggregationRequest("hello")
             .AddScores()
             .Load(FieldName.Of("@title"))
             .SortBy(SortedField.Desc("@__score"))
             .Scorer(scorer);
 
-        var dismax = await ft.AggregateAsync(index, BuildRequest("DISMAX"));
+        var dismax = await ft.AggregateAsync(index, BuildRequest(Scorer.DisMax));
         Assert.Equal(2, dismax.GetResults().Count);
         Assert.Equal(2.0, dismax.GetRow(0).GetDouble("__score"));
         Assert.Equal(1.0, dismax.GetRow(1).GetDouble("__score"));
 
-        var docScore = await ft.AggregateAsync(index, BuildRequest("DOCSCORE"));
+        var docScore = await ft.AggregateAsync(index, BuildRequest(Scorer.DocScore));
         Assert.Equal(2, docScore.GetResults().Count);
         Assert.Equal(1.0, docScore.GetRow(0).GetDouble("__score"));
         Assert.Equal(1.0, docScore.GetRow(1).GetDouble("__score"));
 
-        var bm25 = await ft.AggregateAsync(index, BuildRequest("BM25STD"));
+        var bm25 = await ft.AggregateAsync(index, BuildRequest(Scorer.BM25Std));
         Assert.Equal(2, bm25.GetResults().Count);
         Assert.True(bm25.GetRow(0).GetDouble("__score") > bm25.GetRow(1).GetDouble("__score"));
         Assert.True(bm25.GetRow(1).GetDouble("__score") > 0);
 
-        var profiled = await ft.ProfileOnAggregateAsync(index, BuildRequest("DISMAX"));
+        var tanhTight = await ft.AggregateAsync(index, BuildRequest(Scorer.BM25StdTanh(1)));
+        var tanhWide = await ft.AggregateAsync(index, BuildRequest(Scorer.BM25StdTanh(12)));
+        Assert.True(tanhTight.GetRow(0).GetDouble("__score") > tanhWide.GetRow(0).GetDouble("__score"));
+        Assert.True(tanhWide.GetRow(0).GetDouble("__score") > 0);
+
+        var defaultRes = await ft.AggregateAsync(index, BuildRequest(null));
+        var clearedRes = await ft.AggregateAsync(index, BuildRequest(Scorer.DisMax).Scorer(null));
+        Assert.Equal(defaultRes.GetRow(0).GetDouble("__score"), clearedRes.GetRow(0).GetDouble("__score"));
+
+        var profiled = await ft.ProfileOnAggregateAsync(index, BuildRequest(Scorer.DisMax));
         Assert.Equal(2.0, profiled.Item1.GetRow(0).GetDouble("__score"));
         Assert.Equal(1.0, profiled.Item1.GetRow(1).GetDouble("__score"));
-
-        var ex = await Assert.ThrowsAsync<RedisServerException>(() => ft.AggregateAsync(index, BuildRequest("NO_SUCH_SCORER")));
-        Assert.Contains("No such scorer", ex.Message);
     }
 
     [SkipIfRedisTheory(Is.Enterprise)]

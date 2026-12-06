@@ -8,7 +8,7 @@ public class AggregationRequest : IDialectAwareParam
     private readonly List<object> args = []; // Check if Readonly
     private bool isWithCursor = false;
     private bool? withCount = null;
-    private string? scorer = null;
+    private Scorer? scorer = null;
 
     public int? dialect { get; private set; } = null;
 
@@ -68,8 +68,9 @@ public class AggregationRequest : IDialectAwareParam
 
     /// <summary>
     /// Sets the scoring function used to score results via the <c>SCORER</c> option
-    /// (for example <c>"BM25STD"</c>, <c>"TFIDF"</c>, <c>"DISMAX"</c>, or a custom registered scorer);
-    /// <c>null</c> (the default) omits the option and uses the server default scorer.
+    /// (for example <see cref="Search.Scorer.BM25Std"/>, <see cref="Search.Scorer.TfIdf"/>, or
+    /// <see cref="Search.Scorer.DisMax"/>); <c>null</c> (the default) omits the option and uses the
+    /// server default scorer.
     /// </summary>
     /// <seealso href="https://redis.io/docs/latest/commands/ft.aggregate/"/>
     /// <remarks>
@@ -82,7 +83,7 @@ public class AggregationRequest : IDialectAwareParam
     /// query wherever in the chain this is called; a later call replaces an earlier one.
     /// </para>
     /// </remarks>
-    public AggregationRequest Scorer(string? scorer)
+    public AggregationRequest Scorer(Scorer? scorer)
     {
         this.scorer = scorer;
         return this;
@@ -252,7 +253,7 @@ public class AggregationRequest : IDialectAwareParam
         if (scorer != null)
         {
             target.Add(SearchArgs.SCORER);
-            target.Add(scorer);
+            scorer.AddOwnArgs(target);
         }
         target.AddRange(args.Skip(1));
     }
