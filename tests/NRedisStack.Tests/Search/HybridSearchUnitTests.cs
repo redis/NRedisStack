@@ -149,6 +149,31 @@ public class HybridSearchUnitTests(ITestOutputHelper log)
     }
 
     [Fact]
+    public void BasicSearch_WithBM25StdTanh_NoFactor() // the server's configured factor; FT.HYBRID accepts this form
+    {
+        HybridSearchQuery query = new();
+        query.Search(new("foo", scorer: Scorer.BM25StdTanh()));
+
+        object[] expected = [Index, "SEARCH", "foo", "SCORER", "BM25STD.TANH"];
+        Assert.Equivalent(expected, GetArgs(query));
+    }
+
+    [Fact]
+    public void BM25StdTanh_Shape()
+    {
+        Assert.Same(Scorer.BM25StdTanh(), Scorer.BM25StdTanh(null));
+        Assert.Equal("BM25STD.TANH", Scorer.BM25StdTanh().ToString());
+        Assert.Equal("BM25STD.TANH BM25STD_TANH_FACTOR 4", Scorer.BM25StdTanh(4).ToString());
+
+        // an explicit factor is always sent, even one that matches the server's default: the server's
+        // configured value may not be the default
+        HybridSearchQuery query = new();
+        query.Search(new("foo", scorer: Scorer.BM25StdTanh(4)));
+        object[] expected = [Index, "SEARCH", "foo", "SCORER", "BM25STD.TANH", "BM25STD_TANH_FACTOR", 4];
+        Assert.Equivalent(expected, GetArgs(query));
+    }
+
+    [Fact]
     public void BasicVectorSearch()
     {
         HybridSearchQuery query = new();
