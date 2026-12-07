@@ -20,6 +20,7 @@ internal class SearchArgs
     public const string FUZZY = "FUZZY";
     public const string GROUPBY = "GROUPBY";
     public const string HIGHLIGHT = "HIGHLIGHT";
+    public const string HYBRID = "HYBRID";
     public const string INCLUDE = "INCLUDE";
     public const string INCR = "INCR";
     public const string INFIELDS = "INFIELDS";

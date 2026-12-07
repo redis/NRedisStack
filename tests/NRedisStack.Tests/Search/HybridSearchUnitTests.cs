@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Diagnostics;
+using NRedisStack.RedisStackCommands;
 using NRedisStack.Search;
 using NRedisStack.Search.Aggregation;
 using StackExchange.Redis;
@@ -918,5 +919,194 @@ public class HybridSearchUnitTests(ITestOutputHelper log)
         Assert.Equal("doc1", result.Results[0].Id);
         Assert.Equal(0.5, result.Results[0].Score);
         Assert.Equal(0.5, (double)result.Results[0]["cs"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ProfileHybridCommandBuilder(bool limited)
+    {
+        HybridSearchQuery query = new HybridSearchQuery()
+            .Search("$s")
+            .VectorSearch("@field", "$v");
+
+        IReadOnlyDictionary<string, object> parameters = new Dictionary<string, object>
+        {
+            ["s"] = "hello",
+            ["v"] = SomeRandomDataHere
+        };
+
+        var cmd = SearchCommandBuilder.ProfileHybrid(Index, query, parameters, limited);
+
+        Assert.Equal("FT.PROFILE", cmd.Command);
+        Assert.Equal(CommandCategories.ReadOnly, cmd.CommandCategory);
+
+        object[] expected = limited
+            ? [Index, "HYBRID", "LIMITED", "QUERY", "SEARCH", "$s", "VSIM", "@field", "$v", "PARAMS", 4, "s", "hello", "v", SomeRandomDataHere.AsRedisValue()]
+            : [Index, "HYBRID", "QUERY", "SEARCH", "$s", "VSIM", "@field", "$v", "PARAMS", 4, "s", "hello", "v", SomeRandomDataHere.AsRedisValue()];
+        Assert.Equal(expected, cmd.Args);
+
+        // Building profile args freezes the query just like GetArgs
+        Assert.Throws<InvalidOperationException>(() => query.Limit(0, 5));
+    }
+
+    [Fact]
+    public void ProfileHybridCommandBuilder_ValidatesQuery()
+    {
+        Assert.Throws<ArgumentNullException>(() => SearchCommandBuilder.ProfileHybrid(Index, null!));
+        Assert.Throws<InvalidOperationException>(() => SearchCommandBuilder.ProfileHybrid(Index, new HybridSearchQuery()));
+        Assert.Throws<InvalidOperationException>(() => SearchCommandBuilder.ProfileHybrid(Index, new HybridSearchQuery().Search("*")));
+        Assert.Throws<InvalidOperationException>(() => SearchCommandBuilder.ProfileHybrid(Index, new HybridSearchQuery().VectorSearch("@v", "$v")));
+    }
+
+    [Fact]
+    public void ParseProfileHybridResult_Resp2FlatWithTrailingProfile()
+    {
+        var profilePayload = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"Shards"),
+            RedisResult.Create(Array.Empty<RedisResult>()),
+            RedisResult.Create((RedisValue)"Coordinator"),
+            RedisResult.Create(Array.Empty<RedisResult>()),
+        });
+
+        var docRow = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"__key"),
+            RedisResult.Create((RedisValue)"doc1"),
+            RedisResult.Create((RedisValue)"__score"),
+            RedisResult.Create((RedisValue)"0.5"),
+        });
+
+        var raw = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"total_results"),
+            RedisResult.Create(1L),
+            RedisResult.Create((RedisValue)"results"),
+            RedisResult.Create(new[] { docRow }),
+            RedisResult.Create((RedisValue)"warnings"),
+            RedisResult.Create(Array.Empty<RedisResult>()),
+            RedisResult.Create((RedisValue)"execution_time"),
+            RedisResult.Create((RedisValue)"1.25"),
+            profilePayload,
+        });
+
+        var parsed = raw.ParseProfileHybridResult();
+        Assert.Equal(1, parsed.Item1.TotalResults);
+        Assert.Single(parsed.Item1.Results);
+        Assert.Equal("doc1", parsed.Item1.Results[0].Id);
+        Assert.Equal(TimeSpan.FromSeconds(1.25), parsed.Item1.ExecutionTime);
+        Assert.Empty(parsed.Item1.Warnings);
+
+        var info = (RedisResult[])parsed.Item2.Info!;
+        Assert.Contains(info, x => x.ToString() == "Shards");
+        Assert.Contains(info, x => x.ToString() == "Coordinator");
+    }
+
+    [Fact]
+    public void ParseProfileHybridResult_Resp2WrappedEmptyFastPath()
+    {
+        var emptyHybrid = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"total_results"),
+            RedisResult.Create(0L),
+            RedisResult.Create((RedisValue)"results"),
+            RedisResult.Create(Array.Empty<RedisResult>()),
+            RedisResult.Create((RedisValue)"warnings"),
+            RedisResult.Create(new[] { RedisResult.Create((RedisValue)"Query timed out") }),
+            RedisResult.Create((RedisValue)"execution_time"),
+            RedisResult.Create((RedisValue)"0"),
+        });
+
+        var emptyProfile = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"Shards"),
+            RedisResult.Create(Array.Empty<RedisResult>()),
+            RedisResult.Create((RedisValue)"Coordinator"),
+            RedisResult.Create(Array.Empty<RedisResult>()),
+        });
+
+        var raw = RedisResult.Create(new[] { emptyHybrid, emptyProfile });
+
+        var parsed = raw.ParseProfileHybridResult();
+        Assert.Equal(0, parsed.Item1.TotalResults);
+        Assert.Empty(parsed.Item1.Results);
+        Assert.Equal(["Query timed out"], parsed.Item1.Warnings);
+
+        var info = (RedisResult[])parsed.Item2.Info!;
+        Assert.Contains(info, x => x.ToString() == "Shards");
+        Assert.Contains(info, x => x.ToString() == "Coordinator");
+    }
+
+    [Fact]
+    public void ParseProfileHybridResult_ThrowsWhenProfileMissing()
+    {
+        var withoutProfile = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"total_results"),
+            RedisResult.Create(0L),
+            RedisResult.Create((RedisValue)"results"),
+            RedisResult.Create(Array.Empty<RedisResult>()),
+            RedisResult.Create((RedisValue)"warnings"),
+            RedisResult.Create(Array.Empty<RedisResult>()),
+            RedisResult.Create((RedisValue)"execution_time"),
+            RedisResult.Create((RedisValue)"0"),
+        });
+
+        var wrappedNullProfile = RedisResult.Create(new[]
+        {
+            withoutProfile,
+            RedisResult.Create(RedisValue.Null),
+        });
+
+        Assert.Throws<InvalidOperationException>(() => withoutProfile.ParseProfileHybridResult());
+        Assert.Throws<InvalidOperationException>(() => wrappedNullProfile.ParseProfileHybridResult());
+        Assert.Throws<InvalidOperationException>(() => RedisResult.Create(RedisValue.Null).ParseProfileHybridResult());
+    }
+
+    [Fact]
+    public void ParseProfileHybridResult_PropagatesScoreAlias()
+    {
+        var profilePayload = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"Shards"),
+            RedisResult.Create(Array.Empty<RedisResult>()),
+            RedisResult.Create((RedisValue)"Coordinator"),
+            RedisResult.Create(Array.Empty<RedisResult>()),
+        });
+
+        var docRow = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"__key"),
+            RedisResult.Create((RedisValue)"doc1"),
+            RedisResult.Create((RedisValue)"__score"),
+            RedisResult.Create((RedisValue)"99"),
+            RedisResult.Create((RedisValue)"cs"),
+            RedisResult.Create((RedisValue)"0.75"),
+        });
+
+        var raw = RedisResult.Create(new RedisResult[]
+        {
+            RedisResult.Create((RedisValue)"total_results"),
+            RedisResult.Create(1L),
+            RedisResult.Create((RedisValue)"results"),
+            RedisResult.Create(new[] { docRow }),
+            RedisResult.Create((RedisValue)"warnings"),
+            RedisResult.Create(Array.Empty<RedisResult>()),
+            RedisResult.Create((RedisValue)"execution_time"),
+            RedisResult.Create((RedisValue)"0.25"),
+            profilePayload,
+        });
+
+        var parsed = raw.ParseProfileHybridResult("cs");
+        Assert.Single(parsed.Item1.Results);
+        Assert.Equal("doc1", parsed.Item1.Results[0].Id);
+        Assert.Equal(0.75, parsed.Item1.Results[0].Score);
+        Assert.Equal(0.75, (double)parsed.Item1.Results[0]["cs"]);
+        Assert.Equal(99.0, (double)parsed.Item1.Results[0]["__score"]);
+
+        var info = (RedisResult[])parsed.Item2.Info!;
+        Assert.Contains(info, x => x.ToString() == "Shards");
+        Assert.Contains(info, x => x.ToString() == "Coordinator");
     }
 }

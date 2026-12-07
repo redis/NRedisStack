@@ -1039,6 +1039,57 @@ internal static class ResponseParser
         return new(aggregateResult, profile);
     }
 
+    public static Tuple<HybridSearchResult, ProfilingInformation> ParseProfileHybridResult(this RedisResult result, string? scoreAlias = null)
+    {
+        if (result is null || result.IsNull)
+        {
+            throw new InvalidOperationException("Invalid null response for FT.PROFILE HYBRID.");
+        }
+
+        // OOM and pre-execution timeout empty replies (RediSearch#8959, Redis 8.8+) wrap the hybrid
+        // reply and profile in an outer pair:
+        // RESP3: { "Results": { ... }, "Profile": { ... } }
+        // RESP2: [ [ "total_results", ... ], [ "Shards", ... ] ]
+        if (result.Resp3Type == ResultType.Map && result.TryGetMapMember("Results", out var wrappedResults))
+        {
+            if ((!result.TryGetMapMember("Profile", out var wrappedProfile)
+                    && !result.TryGetMapMember("profile", out wrappedProfile))
+                || wrappedProfile.IsNull)
+            {
+                throw new InvalidOperationException("Missing key 'Profile' in FT.PROFILE HYBRID response.");
+            }
+            return new(HybridSearchResult.Parse(wrappedResults, scoreAlias), new ProfilingInformation(wrappedProfile));
+        }
+
+        if (result.Resp3Type == ResultType.Array
+            && result.Length == 2
+            && result[0].Resp2Type == ResultType.Array
+            && result[1].Resp2Type == ResultType.Array
+            && !result[1].IsNull)
+        {
+            return new(HybridSearchResult.Parse(result[0], scoreAlias), new ProfilingInformation(result[1]));
+        }
+
+        // Normal FT.PROFILE HYBRID replies carry results and profile at the root:
+        // RESP3: { "total_results": ..., "results": [...], "warnings": [...], "execution_time": ..., "Profile": { ... } }
+        // RESP2: [ "total_results", ..., "results", [...], "warnings", [...], "execution_time", ..., [ "Shards", ... ] ]
+        var hybridResult = HybridSearchResult.Parse(result, out var profile, scoreAlias);
+        if (profile is null
+            && result.Resp3Type == ResultType.Array
+            && (result.Length & 1) == 1
+            && result[result.Length - 1].Resp2Type == ResultType.Array)
+        {
+            profile = result[result.Length - 1];
+        }
+
+        if (profile is null || profile.IsNull)
+        {
+            throw new InvalidOperationException($"Missing profile information in FT.PROFILE HYBRID response (type: {result.Resp3Type}, length: {result.Length}).");
+        }
+
+        return new(hybridResult, new ProfilingInformation(profile));
+    }
+
     private readonly struct RedisResultPair(RedisResult value0, RedisResult value1)
     {
         // ReSharper disable InconsistentNaming - we want raw public fields in this internal struct

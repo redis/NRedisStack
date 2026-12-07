@@ -294,6 +294,14 @@ public class SearchCommandsAsync : ISearchCommandsAsync
     }
 
     /// <inheritdoc/>
+    public async Task<Tuple<HybridSearchResult, ProfilingInformation>> ProfileOnHybridAsync(string indexName, HybridSearchQuery query, IReadOnlyDictionary<string, object>? parameters = null, bool limited = false)
+    {
+        var cmd = SearchCommandBuilder.ProfileHybrid(indexName, query, parameters, limited);
+        var scoreAlias = query.CombineScoreAlias;
+        return (await _db.ExecuteAsync(cmd)).ParseProfileHybridResult(scoreAlias);
+    }
+
+    /// <inheritdoc/>
     public async Task<SearchResult> SearchAsync(string indexName, Query q)
     {
         SetDefaultDialectIfUnset(q);

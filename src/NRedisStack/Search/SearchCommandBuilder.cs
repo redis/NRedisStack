@@ -212,6 +212,19 @@ public static class SearchCommandBuilder
         return new(AggregateCategory(query), FT.PROFILE, args);
     }
 
+    /// <summary>
+    /// Builds an <c>FT.PROFILE &lt;index&gt; HYBRID [LIMITED] QUERY ...</c> command.
+    /// </summary>
+    /// <seealso href="https://redis.io/docs/latest/commands/ft.profile/"/>
+    public static SerializedCommand ProfileHybrid(string indexName, HybridSearchQuery query, IReadOnlyDictionary<string, object>? parameters = null, bool limited = false)
+    {
+        if (query is null) throw new ArgumentNullException(nameof(query));
+        query.Validate();
+        var args = query.GetProfileArgs(indexName, parameters, limited);
+        // profiling a cursored hybrid search still allocates the cursor, so it carries the same category
+        return new(query.IsWithCursor ? CommandCategories.Never : CommandCategories.ReadOnly, FT.PROFILE, args);
+    }
+
     public static SerializedCommand SpellCheck(string indexName, string query, FTSpellCheckParams? spellCheckParams = null)
     {
         if (spellCheckParams != null)

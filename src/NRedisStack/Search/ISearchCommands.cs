@@ -251,6 +251,17 @@ public interface ISearchCommands
     Tuple<AggregationResult, ProfilingInformation> ProfileOnAggregate(string indexName, AggregationRequest query, bool limited = false);
 
     /// <summary>
+    /// Apply <c>FT.PROFILE</c> to a hybrid search query (<c>FT.HYBRID</c>) to collect performance details.
+    /// </summary>
+    /// <param name="indexName">The index name, created using <c>FT.CREATE</c>.</param>
+    /// <param name="query">The hybrid search query to profile.</param>
+    /// <param name="parameters">Optional query parameters.</param>
+    /// <param name="limited">Removes details of reader iterators.</param>
+    /// <returns>The hybrid search result and profiling information.</returns>
+    /// <remarks><seealso href="https://redis.io/docs/latest/commands/ft.profile/"/></remarks>
+    Tuple<HybridSearchResult, ProfilingInformation> ProfileOnHybrid(string indexName, HybridSearchQuery query, IReadOnlyDictionary<string, object>? parameters = null, bool limited = false);
+
+    /// <summary>
     /// Search the index
     /// </summary>
     /// <param name="indexName">The index name</param>
