@@ -117,6 +117,10 @@ public static class TimeSeriesAux
     {
         if (filter != null)
         {
+            if (filter.Count == 0)
+            {
+                throw new ArgumentException("filterByTs must contain at least one timestamp; pass null for no timestamp filter");
+            }
             args.Add(TimeSeriesArgs.FILTER_BY_TS);
             foreach (var ts in filter)
             {
