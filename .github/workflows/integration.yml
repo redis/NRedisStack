@@ -84,6 +84,10 @@ jobs:
         ENDPOINT: ${{ secrets.ENDPOINT }}
       steps:
         - uses: actions/checkout@v6
+        - name: Install .NET SDK
+          uses: actions/setup-dotnet@v5
+          with:
+            dotnet-version: 11.0.x
         - uses: Vampire/setup-wsl@v6
           with:
             distribution: Ubuntu-22.04
@@ -127,4 +131,4 @@ jobs:
             rem Extract part of the version before the '-' character
             for /f "tokens=1 delims=-" %%a in ("%REDIS_VERSION%") do set REDIS_VERSION=%%a
             echo %REDIS_VERSION%
-            dotnet test -f net481 --no-build --verbosity detailed -p:BuildInParallel=false tests/Test.proj --logger GitHubActions
+            dotnet test --project tests/Test.proj -f net481 --no-build -p:BuildInParallel=false --report-github --report-github-summary-include-passed false --report-github-summary-include-skipped false

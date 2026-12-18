@@ -363,8 +363,8 @@ They inherit `AbstractNRedisStackTest` with a ctor taking `EndpointsFixture`
 
 ## Running the tests
 
-`Directory.Build.props` sets `LangVersion 14`, so a **.NET 10 SDK** is needed
-even for `-f net8.0`. Always pass `-f net8.0` (or net9.0/net10.0) - `net481`
+`global.json` pins a **.NET 11 SDK** (and selects the Microsoft.Testing.Platform
+test runner), so it is needed even for `-f net8.0`. Always pass `-f net8.0` (or net9.0/net10.0) - `net481`
 cannot run on Linux. The test project copies `tests/dockers/endpoints.json` to
 the output; `REDIS_ENDPOINTS_CONFIG_PATH` overrides it. A missing file fails the
 fixture; an endpoint id missing from it skips that row. `REDIS_VERSION`
@@ -376,7 +376,7 @@ longer read.)
 dotnet build src/NRedisStack/NRedisStack.csproj        # all TFMs: netstandard2.0 API use + RS0016
 REDIS_VERSION=8.12.0 dotnet test tests/NRedisStack.Tests/NRedisStack.Tests.csproj -f net8.0 \
   --filter "FullyQualifiedName~NRedisStack.Tests.Search.SearchTests.TestAliasList" \
-  --logger "console;verbosity=normal"
+  --output Detailed
 dotnet format                                           # CI lint gate (linter.yaml)
 ```
 `~TestAliasList` also matches `TestAliasListAsync`. Join several tests with `|`.
@@ -387,7 +387,7 @@ dotnet format                                           # CI lint gate (linter.y
   `docker compose --profile all -f tests/dockers/docker-compose.yml down` when done.
 - **Unattended:** run the given test command with a `--filter` covering every
   new/changed test (integration and unit), with `REDIS_ENDPOINTS_CONFIG_PATH`
-  and `REDIS_VERSION` exactly as provided and `--logger "console;verbosity=normal"`.
+  and `REDIS_VERSION` exactly as provided and `--output Detailed`.
   Each theory must show a `standalone` and a `cluster` row, each for Resp2 and
   Resp3; report counts and names, and treat an unexplained skip as a failure to
   investigate (wrong `REDIS_VERSION`, missing endpoint id, CROSSSLOT guard).

@@ -18,7 +18,7 @@ human contribution process see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Commands
 
-A .NET 10 SDK is required for every target framework (`LangVersion` is 14). The default branch is `master`.
+A .NET 11 SDK is required for every target framework (`global.json` pins it; `LangVersion` is 14). The default branch is `master`.
 
 ```bash
 # install / restore

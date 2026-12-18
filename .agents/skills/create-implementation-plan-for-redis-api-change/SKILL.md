@@ -241,7 +241,7 @@ present (write "none" rather than omitting one):
    that version, cluster key handling (`CreateKeyNames`, `SkipClusterPre8`,
    `SkipClusterFanoutPre8_10`), the unit tests on `cmd.Args` and categories, the HLD section 8
    scenarios copied and marked `expected`, and the exact commands:
-   `REDIS_VERSION=<x.y.z> dotnet test tests/NRedisStack.Tests/NRedisStack.Tests.csproj -f net8.0 --filter "FullyQualifiedName~<Class>.<Theory>" --logger "console;verbosity=normal"`.
+   `REDIS_VERSION=<x.y.z> dotnet test tests/NRedisStack.Tests/NRedisStack.Tests.csproj -f net8.0 --filter "FullyQualifiedName~<Class>.<Theory>" --output Detailed`.
 7. **Docs / changelog / public-API files** - the PublicAPI lines (count and members), the XML
    `<seealso>` URLs, `docs/exp/NRSxxx.md` yes/no, PR label(s); note there is no CHANGELOG.
 8. **Behaviour against older servers** - what a caller sees below `target_version` (normally the

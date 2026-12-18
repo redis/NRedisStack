@@ -9,39 +9,26 @@
              instead of the current (double, double) API, the build fails. Existing tests that deliberately
              exercise obsolete members opt in per-file with `#pragma warning disable CS0612, CS0618`. -->
         <WarningsAsErrors>$(WarningsAsErrors);CS0612;CS0618</WarningsAsErrors>
+        <!-- xunit.v3 4.x runs on Microsoft.Testing.Platform; global.json selects that runner for `dotnet test`, so the
+             VSTest adapter packages (Microsoft.NET.Test.Sdk, xunit.runner.visualstudio) are no longer referenced -->
+        <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="coverlet.collector">
-            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-            <PrivateAssets>all</PrivateAssets>
-        </PackageReference>
-        <PackageReference Include="coverlet.msbuild">
-            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-            <PrivateAssets>all</PrivateAssets>
-        </PackageReference>
+        <PackageReference Include="coverlet.MTP"/>
         <PackageReference Include="dotenv.net"/>
-        <PackageReference Include="Microsoft.NET.Test.Sdk"/>
-        <PackageReference Include="GitHubActionsTestLogger">
-            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-            <PrivateAssets>all</PrivateAssets>
-        </PackageReference>
+        <PackageReference Include="GitHubActionsTestLogger"/>
         <PackageReference Include="NetTopologySuite"/>
         <PackageReference Include="Validation"/>
-        <PackageReference Include="xunit.runner.visualstudio" Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0')) or '$(TargetFramework)' == 'net481'">
-            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-            <PrivateAssets>all</PrivateAssets>
-        </PackageReference>
         <PackageReference Include="StackExchange.Redis"/>
         <PackageReference Include="xunit.v3"/>
         <PackageReference Include="BouncyCastle.Cryptography"/>
-        <!-- Microsoft.Azure.StackExchangeRedis 4.x pulls System.Text.Json 11.x into net8.0/net9.0, which breaks the
-             VSTest 18.x test host there (its source-generated STJ code throws MissingMethodException on STJ 11), so
-             the run aborts before any test executes. Keep those two targets on 3.x until VSTest copes. -->
-        <PackageReference Include="Microsoft.Azure.StackExchangeRedis" Condition="'$(TargetFramework)' != 'net8.0' and '$(TargetFramework)' != 'net9.0'"/>
-        <PackageReference Include="Microsoft.Azure.StackExchangeRedis" VersionOverride="3.3.1" Condition="'$(TargetFramework)' == 'net8.0' or '$(TargetFramework)' == 'net9.0'"/>
+        <PackageReference Include="Microsoft.Azure.StackExchangeRedis"/>
         <!-- included because of a security advisory on the in-frameork version -->
         <PackageReference Include="Microsoft.Bcl.Memory" />
+        <!-- lifts the transitive System.Text.Json 10.0.x that coverlet.MTP brings in (via Microsoft.Extensions.Configuration.Json),
+             which NuGet audit flags -->
+        <PackageReference Include="System.Text.Json" />
     </ItemGroup>
 
     <ItemGroup>

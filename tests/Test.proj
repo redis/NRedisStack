@@ -1,4 +1,10 @@
 ﻿<Project Sdk="Microsoft.Build.Traversal/2.0.24">
+  <PropertyGroup>
+    <!-- The Traversal SDK only sets this for a file named dirs.proj. The .NET 11 SDK's Microsoft.Testing.Platform
+         `dotnet test` reads it to expand this project into its ProjectReferences (dotnet/sdk#55297); without it,
+         `dotnet test tests/Test.proj` reports "No test projects were found". -->
+    <IsTraversal>true</IsTraversal>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="**\*.*proj" />
   </ItemGroup>
