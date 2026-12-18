@@ -72,9 +72,9 @@ public class CountMinSketchCachingTests(EndpointsFixture endpointsFixture) : Abs
         var clientList = (string)server.Execute("CLIENT", "LIST")!;
         Assert.Contains(Regex.Matches(clientList, @"flags=(\S+)").Cast<Match>(), m => m.Groups[1].Value.Contains('t'));
 
-        // warm both entries. The default admission rule (CacheAdmission.OnRepeatedMiss) stores a reply only once
-        // the same request has missed before - a request read once never costs the cache anything - so the
-        // first read is remembered and the second is the one that fills; from the third on they are hits
+        // warm both entries. With Prefixes set, the mode defaults to TrackingByPrefix, and every read inside the
+        // prefixes is an opt-in: it is stored on its first miss (the OnRepeatedMiss admission rule applies only to
+        // reads that did not opt in). Two rounds, so this holds whichever rule applies; after them, all are hits
         for (int i = 0; i < 2; i++)
         {
             using (var first = await cms.QueryAsync(key, ["foo"])) Assert.Equal<long[]>([5], first.ToArray());
@@ -95,18 +95,17 @@ public class CountMinSketchCachingTests(EndpointsFixture endpointsFixture) : Abs
         queries = Calls(server, "cms.query");
         for (int i = 0; i < 50; i++)
         {
-            (await cms.QueryAsync(key, ["foo"], CommandFlags.NoClientCache)).Dispose();
+            (await cms.QueryAsync(key, ["foo"], CommandFlags.CacheOptOut)).Dispose();
         }
         Assert.Equal(50, Calls(server, "cms.query") - queries);
 
         // the cache key covers the value arguments: a different item is a different entry, not an alias -
-        // so it misses, and (being its first read) misses again before it is admitted
+        // so it misses, and (an opt-in read, inside the prefixes) is stored on that first miss
         queries = Calls(server, "cms.query");
         using (var other = await cms.QueryAsync(key, ["bar"])) Assert.Equal<long[]>([0], other.ToArray());
+        Assert.Equal(1, Calls(server, "cms.query") - queries);
         using (var other = await cms.QueryAsync(key, ["bar"])) Assert.Equal<long[]>([0], other.ToArray());
-        Assert.Equal(2, Calls(server, "cms.query") - queries);
-        using (var other = await cms.QueryAsync(key, ["bar"])) Assert.Equal<long[]>([0], other.ToArray());
-        Assert.Equal(2, Calls(server, "cms.query") - queries); // admitted: served from memory
+        Assert.Equal(1, Calls(server, "cms.query") - queries); // admitted: served from memory
 
         await plain.KeyDeleteAsync(key);
     }
