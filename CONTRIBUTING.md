@@ -31,7 +31,8 @@ When you file a bug, answer these five questions:
 
 You need:
 
-- A **.NET 10 SDK**. The projects use C# 14, so it is needed whichever target framework you build.
+- A **.NET 11 SDK** (pinned in `global.json`). It is needed whichever target framework you build, and the tests run on
+  Microsoft.Testing.Platform, which `global.json` also selects.
 - **Docker**, to run the Redis servers the integration tests talk to.
 - Python 3, only if you change the public API (see [Code style and linting](#code-style-and-linting)).
 

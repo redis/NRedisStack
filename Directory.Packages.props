@@ -14,17 +14,16 @@
     <PackageVersion Include="StackExchange.Redis" Version="3.5.15" />
     <!-- tests, etc -->
     <PackageVersion Include="BouncyCastle.Cryptography" Version="2.7.0" />
-    <PackageVersion Include="coverlet.collector" Version="10.1.1" />
-    <PackageVersion Include="coverlet.msbuild" Version="10.1.1" />
+    <!-- coverage as a Microsoft.Testing.Platform extension (the coverlet switch); coverlet.collector and
+         coverlet.msbuild only hook into VSTest -->
+    <PackageVersion Include="coverlet.MTP" Version="10.1.1" />
     <PackageVersion Include="dotenv.net" Version="4.2.0" />
-    <!-- there seem to be bumps in GHATL 3.x making it not work with the test SDK -->
-    <PackageVersion Include="GitHubActionsTestLogger" Version="2.4.1" />
+    <!-- 3.x is a Microsoft.Testing.Platform extension (the report-github switch), no longer a VSTest logger -->
+    <PackageVersion Include="GitHubActionsTestLogger" Version="3.0.6" />
     <PackageVersion Include="Microsoft.Azure.StackExchangeRedis" Version="4.0.0" />
     <PackageVersion Include="Microsoft.Bcl.Memory" Version="11.0.1" />
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="Validation" Version="2.6.68" />
-    <PackageVersion Include="xunit.v3" Version="3.2.2" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="xunit.v3.runner.console" Version="3.0.0" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
   </ItemGroup>
 </Project>

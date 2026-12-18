@@ -41,6 +41,7 @@ jobs:
                 6
                 7
                 8
+                11.0.x
 
           - name: Run redis-stack-server docker
             working-directory: .github
@@ -57,7 +58,12 @@ jobs:
             run: |
               find . -name '*.csproj' | xargs -I {} sed -E -i 's|<TargetFrameworks(.*)>.*</TargetFrameworks>|<TargetFramework\1>${{inputs.clr_version}}</TargetFramework>|' {}
               find . -name '*.csproj' | xargs cat
-              jq -n --arg version ${{inputs.dotnet_sdk_version}} '{"sdk":{"version":$version,"rollForward":"latestMinor"}}' > global.json
+              # keep the rest of a committed global.json (it selects the Microsoft.Testing.Platform test runner)
+              if [ -f global.json ]; then
+                jq --arg version ${{inputs.dotnet_sdk_version}} '.sdk = {"version":$version,"rollForward":"latestMinor"}' global.json > global.json.tmp && mv global.json.tmp global.json
+              else
+                jq -n --arg version ${{inputs.dotnet_sdk_version}} '{"sdk":{"version":$version,"rollForward":"latestMinor"}}' > global.json
+              fi
           - name: Check .NET version
             run: dotnet --version
           - name: Check .NET SDKs
@@ -73,7 +79,11 @@ jobs:
               echo "${{secrets.REDIS_CA_PEM}}" > tests/NRedisStack.Tests/bin/Debug/${{inputs.clr_version}}/redis_ca.pem
               echo "${{secrets.REDIS_USER_CRT}}" > tests/NRedisStack.Tests/bin/Debug/${{inputs.clr_version}}/redis_user.crt
               echo "${{secrets.REDIS_USER_PRIVATE_KEY}}" > tests/NRedisStack.Tests/bin/Debug/${{inputs.clr_version}}/redis_user_private.key
-              dotnet test -f ${{inputs.clr_version}} --no-build --verbosity normal /p:CollectCoverage=true /p:CoverletOutputFormat=opencover -p:BuildInParallel=false tests/Test.proj --logger GitHubActions
+              if grep -qs '"Microsoft.Testing.Platform"' global.json; then
+                dotnet test --project tests/Test.proj -f ${{inputs.clr_version}} --no-build --max-parallel-test-modules 1 --coverlet --coverlet-output-format opencover --report-github --report-github-summary-include-passed false --report-github-summary-include-skipped false
+              else
+                dotnet test -f ${{inputs.clr_version}} --no-build --verbosity normal /p:CollectCoverage=true /p:CoverletOutputFormat=opencover -p:BuildInParallel=false tests/Test.proj --logger GitHubActions
+              fi
           - name: Codecov
             uses: codecov/codecov-action@v6
             with:

@@ -13,6 +13,11 @@ jobs:
   dotnet-format:
     runs-on: windows-latest
     steps:
+      - name: Install .NET SDK
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+
       - name: Install dotnet-format
         run: dotnet tool install -g dotnet-format
 

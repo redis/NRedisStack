@@ -407,8 +407,6 @@ tests/NRedisStack.Tests/redis_credentials/redis_user_private.key
 tests/NRedisStack.Tests/redis_credentials/redis_user.crt
 .env
 
-# global.json
-global.json
 tests/NRedisStack.Tests/lcov.net8.0.info
 
 # docker containers
