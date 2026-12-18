@@ -35,7 +35,11 @@
         <PackageReference Include="StackExchange.Redis"/>
         <PackageReference Include="xunit.v3"/>
         <PackageReference Include="BouncyCastle.Cryptography"/>
-        <PackageReference Include="Microsoft.Azure.StackExchangeRedis"/>
+        <!-- Microsoft.Azure.StackExchangeRedis 4.x pulls System.Text.Json 11.x into net8.0/net9.0, which breaks the
+             VSTest 18.x test host there (its source-generated STJ code throws MissingMethodException on STJ 11), so
+             the run aborts before any test executes. Keep those two targets on 3.x until VSTest copes. -->
+        <PackageReference Include="Microsoft.Azure.StackExchangeRedis" Condition="'$(TargetFramework)' != 'net8.0' and '$(TargetFramework)' != 'net9.0'"/>
+        <PackageReference Include="Microsoft.Azure.StackExchangeRedis" VersionOverride="3.3.1" Condition="'$(TargetFramework)' == 'net8.0' or '$(TargetFramework)' == 'net9.0'"/>
         <!-- included because of a security advisory on the in-frameork version -->
         <PackageReference Include="Microsoft.Bcl.Memory" />
     </ItemGroup>
