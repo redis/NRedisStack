@@ -80,7 +80,7 @@ jobs:
               echo "${{secrets.REDIS_USER_CRT}}" > tests/NRedisStack.Tests/bin/Debug/${{inputs.clr_version}}/redis_user.crt
               echo "${{secrets.REDIS_USER_PRIVATE_KEY}}" > tests/NRedisStack.Tests/bin/Debug/${{inputs.clr_version}}/redis_user_private.key
               if grep -qs '"Microsoft.Testing.Platform"' global.json; then
-                dotnet test --project tests/Test.proj -f ${{inputs.clr_version}} --no-build -p:BuildInParallel=false --coverlet --coverlet-output-format opencover --report-github --report-github-summary-include-passed false --report-github-summary-include-skipped false
+                dotnet test --project tests/Test.proj -f ${{inputs.clr_version}} --no-build --max-parallel-test-modules 1 --coverlet --coverlet-output-format opencover --report-github --report-github-summary-include-passed false --report-github-summary-include-skipped false
               else
                 dotnet test -f ${{inputs.clr_version}} --no-build --verbosity normal /p:CollectCoverage=true /p:CoverletOutputFormat=opencover -p:BuildInParallel=false tests/Test.proj --logger GitHubActions
               fi

@@ -131,4 +131,4 @@ jobs:
             rem Extract part of the version before the '-' character
             for /f "tokens=1 delims=-" %%a in ("%REDIS_VERSION%") do set REDIS_VERSION=%%a
             echo %REDIS_VERSION%
-            dotnet test --project tests/Test.proj -f net481 --no-build -p:BuildInParallel=false --report-github --report-github-summary-include-passed false --report-github-summary-include-skipped false
+            dotnet test --project tests/Test.proj -f net481 --no-build --max-parallel-test-modules 1 --report-github --report-github-summary-include-passed false --report-github-summary-include-skipped false

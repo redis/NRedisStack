@@ -142,8 +142,10 @@ runs:
         # `ref`, so the test command follows whichever runner the checked-out global.json selects.
         if grep -qs '"Microsoft.Testing.Platform"' global.json; then
           # Microsoft.Testing.Platform `dotnet test`; coverage (coverlet.MTP) and the GitHub Actions reporter are
-          # platform extensions that are off by default, so both are switched on here
-          dotnet test --project tests/Test.proj -f ${CLR_VERSION} --no-build -p:BuildInParallel=false \
+          # platform extensions that are off by default, so both are switched on here. The test projects share one
+          # Redis (and index names), so they run one at a time: max-parallel-test-modules is what
+          # BuildInParallel=false did for VSTest, which MTP `dotnet test` ignores.
+          dotnet test --project tests/Test.proj -f ${CLR_VERSION} --no-build --max-parallel-test-modules 1 \
             --coverlet --coverlet-output-format opencover \
             --report-github --report-github-summary-include-passed false --report-github-summary-include-skipped false
         else
