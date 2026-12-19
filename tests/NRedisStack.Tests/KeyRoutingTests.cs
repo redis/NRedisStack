@@ -1,3 +1,4 @@
+using NRedisStack.CuckooFilter.DataTypes;
 using NRedisStack.RedisStackCommands;
 using StackExchange.Redis;
 using StackExchange.Redis.KeyspaceIsolation;
@@ -113,6 +114,39 @@ public class KeyRoutingTests(EndpointsFixture endpointsFixture) : AbstractNRedis
             }
             Assert.True(await bf.ExistsAsync(copy, "d", flags));
             Assert.True(await db.KeyExistsAsync($"pfx:bf{i}copy"));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
+    public async Task CuckooRoutesByItsKey(string endpointId)
+    {
+        var db = ClusterDatabase(endpointId);
+        var cf = db.WithKeyPrefix("pfx:").Cuckoo;
+        const CommandFlags flags = CommandFlags.NoRedirect;
+
+        for (int i = 0; i < Spread; i++)
+        {
+            RedisKey key = $"cf{i}", copy = $"cf{i}copy";
+            await cf.ReserveAsync(key, 100, flags: flags);
+            Assert.True(await cf.AddAsync(key, "a", flags));
+            Assert.False(await cf.AddNXAsync(key, "a", flags));
+            Assert.Equal(new[] { true }, await cf.InsertAsync(key, ["b"], flags: flags));
+            Assert.Equal(new[] { CuckooInsertResult.Added }, await cf.InsertNXAsync(key, ["c"], flags: flags));
+            Assert.True(await cf.ExistsAsync(key, "a", flags));
+            using (var exists = await cf.MExistsAsync(key, ["b", "z"], flags)) Assert.Equal([true, false], exists.ToArray());
+            Assert.Equal(1, await cf.CountAsync(key, "a", flags));
+            Assert.True(await cf.DelAsync(key, "a", flags));
+            Assert.Equal(2, (await cf.InfoAsync(key, flags)).NumberOfItemsInserted); // three added, one deleted
+
+            var chunk = await cf.ScanDumpAsync(key, 0, flags);
+            while (!chunk.IsComplete)
+            {
+                await cf.LoadChunkAsync(copy, chunk.Iterator, chunk.Data, flags);
+                chunk = await cf.ScanDumpAsync(key, chunk.Iterator, flags);
+            }
+            Assert.True(await cf.ExistsAsync(copy, "c", flags));
+            Assert.True(await db.KeyExistsAsync($"pfx:cf{i}copy"));
         }
     }
 

@@ -28,4 +28,8 @@ public static class RedisStackGroups
     /// <summary>The Bloom filter commands.</summary>
     public static RespBloom Bloom<TTarget>(this TTarget target) where TTarget : IRespKeyspaceTarget
         => new((RespContext)target.Context);
+
+    /// <summary>The Cuckoo filter commands.</summary>
+    public static RespCuckoo Cuckoo<TTarget>(this TTarget target) where TTarget : IRespKeyspaceTarget
+        => new((RespContext)target.Context);
 }
