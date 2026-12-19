@@ -1,0 +1,109 @@
+using NRedisStack.RedisStackCommands;
+using StackExchange.Redis;
+using StackExchange.Redis.KeyspaceIsolation;
+using Xunit;
+
+namespace NRedisStack.Tests;
+
+/// <summary>
+/// Which arguments are keys, checked against a real cluster rather than trusted from a signature.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Every send here uses <see cref="CommandFlags.NoRedirect"/>, so a command routed to the wrong node fails with
+/// <c>MOVED</c> instead of being quietly re-sent. The keys are spread across many hash slots, so that a command
+/// cannot be right by accident because everything happened to land on one node.
+/// </para>
+/// <para>
+/// An argument counts as a key when the server resolves it in the keyspace of the command's slot, whether or
+/// not the module's key spec declares it. <c>CMS.MERGE</c> declares only its destination, but its sources are
+/// looked up in the destination's slot (a source in another slot reads as missing, even on the same node). So
+/// they are keys for prefixing, and they belong in the slot check: a cross-slot merge can never succeed.
+/// </para>
+/// </remarks>
+public class KeyRoutingTests(EndpointsFixture endpointsFixture) : AbstractNRedisStackTest(endpointsFixture)
+{
+    private const int Spread = 48; // hash tags spread over all three primaries many times
+
+    private IDatabase ClusterDatabase(string endpointId)
+    {
+        Assert.SkipWhen(endpointId != EndpointsFixture.Env.Cluster, "routing is only observable on a cluster");
+        return GetCleanDatabase(endpointId);
+    }
+
+    [Theory]
+    [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
+    public async Task CmsMergeRoutesByItsKeys(string endpointId)
+    {
+        var db = ClusterDatabase(endpointId);
+        var cms = db.CountMinSketch;
+        const CommandFlags flags = CommandFlags.NoRedirect;
+
+        for (int i = 0; i < Spread; i++)
+        {
+            RedisKey dest = $"{{r{i}}}dest", source = $"{{r{i}}}source";
+            await cms.InitByDimAsync(dest, 16, 4, flags: flags);
+            await cms.InitByDimAsync(source, 16, 4, flags: flags);
+            await cms.IncrByAsync(source, "x", i + 1, flags);
+
+            await cms.MergeAsync(dest, [source], flags: flags);
+
+            using var counts = await cms.QueryAsync(dest, ["x"], flags);
+            Assert.Equal(i + 1, counts.Span[0]);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
+    public async Task CmsMergeSourcesArePrefixed(string endpointId)
+    {
+        var db = ClusterDatabase(endpointId);
+        var cms = db.WithKeyPrefix("pfx:").CountMinSketch;
+        const CommandFlags flags = CommandFlags.NoRedirect;
+
+        for (int i = 0; i < Spread; i++)
+        {
+            RedisKey dest = $"{{p{i}}}dest", source = $"{{p{i}}}source";
+            await cms.InitByDimAsync(dest, 16, 4, flags: flags);
+            await cms.InitByDimAsync(source, 16, 4, flags: flags);
+            await cms.IncrByAsync(source, "x", 2, flags);
+
+            // an unprefixed source would be missing, and the merge would fail
+            await cms.MergeAsync(dest, [source], flags: flags);
+            Assert.True(await db.KeyExistsAsync($"pfx:{{p{i}}}source"));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
+    public async Task CmsMergeAcrossSlotsFailsBeforeSending(string endpointId)
+    {
+        var db = ClusterDatabase(endpointId);
+        var ex = await Assert.ThrowsAnyAsync<Exception>(async () =>
+            await db.CountMinSketch.MergeAsync("{a}dest", ["{b}source"], flags: CommandFlags.NoRedirect));
+        Assert.Contains("slot", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("MOVED", ex.Message);
+    }
+
+#pragma warning disable CS0618 // the obsolete builders must route the same way
+    [Theory]
+    [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
+    public void CmsMergeBuilderRoutesByItsKeys(string endpointId)
+    {
+        var db = ClusterDatabase(endpointId);
+
+        for (int i = 0; i < Spread; i++)
+        {
+            RedisValue dest = $"{{b{i}}}dest", source = $"{{b{i}}}source";
+            Send(db, CmsCommandBuilder.InitByDim((string)dest!, 16, 4));
+            Send(db, CmsCommandBuilder.InitByDim((string)source!, 16, 4));
+            Send(db, CmsCommandBuilder.IncrBy((string)source!, "x", 3));
+            Send(db, CmsCommandBuilder.Merge(dest, 1, [source]));
+            Assert.Equal(3, (long)Send(db, CmsCommandBuilder.Query((string)dest!, "x"))[0]);
+        }
+
+        static RedisResult Send(IDatabase db, SerializedCommand cmd)
+            => db.Execute(cmd.Command, cmd.Args, CommandFlags.NoRedirect | cmd.CommandCategory);
+    }
+#pragma warning restore CS0618
+}
