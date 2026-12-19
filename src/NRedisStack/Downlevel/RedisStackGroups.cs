@@ -36,4 +36,8 @@ public static class RedisStackGroups
     /// <summary>The Top-K commands.</summary>
     public static RespTopK TopK<TTarget>(this TTarget target) where TTarget : IRespKeyspaceTarget
         => new((RespContext)target.Context);
+
+    /// <summary>The t-digest commands.</summary>
+    public static RespTDigest TDigest<TTarget>(this TTarget target) where TTarget : IRespKeyspaceTarget
+        => new((RespContext)target.Context);
 }

@@ -1,128 +1,112 @@
-using NRedisStack.Literals;
-using StackExchange.Redis;
 using NRedisStack.RedisStackCommands;
+using StackExchange.Redis;
+using static NRedisStack.TDigestGroup;
 
 namespace NRedisStack;
 
+/// <summary>
+/// The t-digest commands as <see cref="SerializedCommand"/> values.
+/// </summary>
+/// <remarks>
+/// Superseded by the <c>db.TDigest</c> command group. Each builder renders the group's own request and reads it
+/// back (see <see cref="LegacyCommand"/>), so what it describes is exactly what the group sends.
+/// </remarks>
+[Obsolete("The command builders are superseded by the command groups (db.TDigest); they will be removed in a future version.")]
 public static class TdigestCommandBuilder
 {
     public static SerializedCommand Add(RedisKey key, params double[] values)
     {
-        var args = new object[values.Length + 1];
-        args[0] = key;
-        for (int i = 0; i < values.Length; i++)
-        {
-            args[i + 1] = values[i];
-        }
-
-        return new(CommandCategories.WriteAccumulating, TDIGEST.ADD, args);
+        var frame = AddFrame(LegacyCommand.Context, key, values);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand CDF(RedisKey key, params double[] values)
     {
-        var args = new List<object>(values.Length + 1) { key };
-        foreach (var value in values) args.Add(value);
-        return new(CommandCategories.ReadOnly, TDIGEST.CDF, args);
+        var frame = CdfFrame(LegacyCommand.Context, key, values);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand Create(RedisKey key, long compression = 100)
     {
-        return new(CommandCategories.WriteAccumulating, TDIGEST.CREATE, key, TdigestArgs.COMPRESSION, compression);
+        var frame = CreateFrame(LegacyCommand.Context, key, compression);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand Info(RedisKey key)
     {
-        return new(CommandCategories.ReadOnly, TDIGEST.INFO, key);
+        var frame = InfoFrame(LegacyCommand.Context, key);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand Max(RedisKey key)
     {
-        return new(CommandCategories.ReadOnly, TDIGEST.MAX, key);
+        var frame = MaxFrame(LegacyCommand.Context, key);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand Min(RedisKey key)
     {
-        return new(CommandCategories.ReadOnly, TDIGEST.MIN, key);
+        var frame = MinFrame(LegacyCommand.Context, key);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand Merge(RedisKey destinationKey, long compression = default(long), bool overide = false, params RedisKey[] sourceKeys)
     {
         if (sourceKeys.Length < 1) throw new ArgumentOutOfRangeException(nameof(sourceKeys));
 
-        int numkeys = sourceKeys.Length;
-        var args = new List<object>() { destinationKey, numkeys };
-        foreach (var key in sourceKeys)
-        {
-            args.Add(key);
-        }
-
-        if (compression != default(long))
-        {
-            args.Add("COMPRESSION");
-            args.Add(compression);
-        }
-
-        if (overide)
-        {
-            args.Add("OVERRIDE");
-        }
-
-        return new(CommandCategories.WriteAccumulating, TDIGEST.MERGE, args);
+        var frame = MergeFrame(LegacyCommand.Context, destinationKey, sourceKeys, TdigestCommandsAsync.LegacyCompression(compression), overide);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand Quantile(RedisKey key, params double[] quantile)
     {
         if (quantile.Length < 1) throw new ArgumentOutOfRangeException(nameof(quantile));
 
-        var args = new List<object> { key };
-        foreach (var q in quantile) args.Add(q);
-
-        return new(CommandCategories.ReadOnly, TDIGEST.QUANTILE, args);
+        var frame = QuantileFrame(LegacyCommand.Context, key, quantile);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand Rank(RedisKey key, params long[] values)
     {
         if (values.Length < 1) throw new ArgumentOutOfRangeException(nameof(values));
 
-        var args = new List<object>(values.Length + 1) { key };
-        foreach (var v in values) args.Add(v);
-        return new(CommandCategories.ReadOnly, TDIGEST.RANK, args);
+        var frame = RankFrame(LegacyCommand.Context, key, TdigestCommandsAsync.ToDoubles(values));
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand RevRank(RedisKey key, params long[] values)
     {
         if (values.Length < 1) throw new ArgumentOutOfRangeException(nameof(values));
 
-        var args = new List<object>(values.Length + 1) { key };
-        foreach (var v in values) args.Add(v);
-        return new(CommandCategories.ReadOnly, TDIGEST.REVRANK, args);
+        var frame = RevRankFrame(LegacyCommand.Context, key, TdigestCommandsAsync.ToDoubles(values));
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand ByRank(RedisKey key, params long[] ranks)
     {
         if (ranks.Length < 1) throw new ArgumentOutOfRangeException(nameof(ranks));
 
-        var args = new List<object>(ranks.Length + 1) { key };
-        foreach (var v in ranks) args.Add(v);
-        return new(CommandCategories.ReadOnly, TDIGEST.BYRANK, args);
+        var frame = ByRankFrame(LegacyCommand.Context, key, ranks);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand ByRevRank(RedisKey key, params long[] ranks)
     {
         if (ranks.Length < 1) throw new ArgumentOutOfRangeException(nameof(ranks));
 
-        var args = new List<object>(ranks.Length + 1) { key };
-        foreach (var v in ranks) args.Add(v);
-        return new(CommandCategories.ReadOnly, TDIGEST.BYREVRANK, args);
+        var frame = ByRevRankFrame(LegacyCommand.Context, key, ranks);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand Reset(RedisKey key)
     {
-        return new(CommandCategories.WriteLastWins, TDIGEST.RESET, key);
+        var frame = ResetFrame(LegacyCommand.Context, key);
+        return LegacyCommand.From(CommandCategories.WriteLastWins, ref frame);
     }
 
     public static SerializedCommand TrimmedMean(RedisKey key, double lowCutQuantile, double highCutQuantile)
     {
-        return new(CommandCategories.ReadOnly, TDIGEST.TRIMMED_MEAN, key, lowCutQuantile, highCutQuantile);
+        var frame = TrimmedMeanFrame(LegacyCommand.Context, key, lowCutQuantile, highCutQuantile);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 }

@@ -175,6 +175,42 @@ public class KeyRoutingTests(EndpointsFixture endpointsFixture) : AbstractNRedis
         }
     }
 
+    [Theory]
+    [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
+    public async Task TDigestRoutesByItsKeys(string endpointId)
+    {
+        var db = ClusterDatabase(endpointId);
+        var td = db.WithKeyPrefix("pfx:").TDigest;
+        const CommandFlags flags = CommandFlags.NoRedirect;
+
+        for (int i = 0; i < Spread; i++)
+        {
+            // TDIGEST.MERGE declares its destination and every source as keys, so they share a hash tag
+            RedisKey key = $"{{td{i}}}a", other = $"{{td{i}}}b", merged = $"{{td{i}}}m";
+            await td.CreateAsync(key, flags: flags);
+            await td.CreateAsync(other, 50, flags: flags);
+            await td.AddAsync(key, [1, 2, 3], flags);
+            await td.AddAsync(other, [10], flags);
+            Assert.Equal(1, await td.MinAsync(key, flags));
+            Assert.Equal(3, await td.MaxAsync(key, flags));
+            Assert.Equal(2, await td.TrimmedMeanAsync(key, 0.1, 0.9, flags));
+            Assert.Equal(3, (await td.QuantileAsync(key, [1], flags))[0]);
+            Assert.Equal(1, (await td.CdfAsync(key, [99], flags))[0]);
+            using (var ranks = await td.RankAsync(key, [-5, 99], flags)) Assert.Equal([-1L, 3], ranks.ToArray());
+            using (var ranks = await td.RevRankAsync(key, [99], flags)) Assert.Equal(-1, ranks.Span[0]);
+            Assert.Equal(double.PositiveInfinity, (await td.ByRankAsync(key, [100], flags))[0]);
+            Assert.Equal(double.NegativeInfinity, (await td.ByRevRankAsync(key, [100], flags))[0]);
+
+            await td.MergeAsync(merged, [key, other], flags: flags);
+            Assert.Equal(10, await td.MaxAsync(merged, flags));
+            Assert.Equal(4, (await td.InfoAsync(merged, flags)).Observations);
+
+            await td.ResetAsync(merged, flags);
+            Assert.True(double.IsNaN(await td.MinAsync(merged, flags)));
+            Assert.True(await db.KeyExistsAsync($"pfx:{{td{i}}}m"));
+        }
+    }
+
 #pragma warning disable CS0618 // the obsolete builders must route the same way
     [Theory]
     [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
