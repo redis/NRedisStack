@@ -17,8 +17,8 @@ public sealed partial class HybridSearchQuery
         public static Combiner Linear(double alpha = LinearCombiner.DEFAULT_ALPHA, double beta = LinearCombiner.DEFAULT_BETA, int? window = null)
             => LinearCombiner.Create(alpha, beta, window);
 
-        internal abstract int GetOwnArgsCount();
-        internal abstract void AddOwnArgs(List<object> args, int limit);
+        internal abstract int GetOwnArgsCount(bool hasScoreAlias);
+        internal abstract void AddOwnArgs(List<object> args, int limit, string? scoreAlias);
 
         private sealed class ReciprocalRankFusionCombiner : Combiner
         {
@@ -41,20 +41,24 @@ public sealed partial class HybridSearchQuery
             internal override string Method => "RRF";
             public override string ToString() => $"{Method} {_window} {_constant}";
 
-            internal override int GetOwnArgsCount()
+            internal override int GetOwnArgsCount(bool hasScoreAlias)
             {
                 int count = 4;
                 if (_constant is not null) count += 2;
+                if (hasScoreAlias) count += 2;
                 return count;
             }
 
             private static readonly object BoxedDefaultWindow = 20;
 
-            internal override void AddOwnArgs(List<object> args, int limit)
+            internal override void AddOwnArgs(List<object> args, int limit, string? scoreAlias)
             {
+                // YIELD_SCORE_AS is included inside the method token count for compatibility with Redis 8.4-8.8;
+                // Redis 8.10+ accepts both counted and positional forms equivalently.
                 args.Add(Method);
                 int tokens = 2;
                 if (_constant is not null) tokens += 2;
+                if (scoreAlias is not null) tokens += 2;
                 args.Add(tokens);
                 args.Add("WINDOW");
                 args.Add(_window ?? (limit > 0 ? limit : BoxedDefaultWindow));
@@ -63,6 +67,12 @@ public sealed partial class HybridSearchQuery
                 {
                     args.Add("CONSTANT");
                     args.Add(_constant);
+                }
+
+                if (scoreAlias is not null)
+                {
+                    args.Add("YIELD_SCORE_AS");
+                    args.Add(scoreAlias);
                 }
             }
         }
@@ -94,16 +104,19 @@ public sealed partial class HybridSearchQuery
 
             public override string ToString() => $"{Method} {_alpha} {_beta} {_window}";
 
-            internal override int GetOwnArgsCount() => _window.HasValue ? 8 : 6;
+            internal override int GetOwnArgsCount(bool hasScoreAlias) =>
+                (_window.HasValue ? 8 : 6) + (hasScoreAlias ? 2 : 0);
 
             private bool IsDefault => ReferenceEquals(this, s_Default);
 
             private static readonly object BoxedDefaultAlpha = DEFAULT_ALPHA, BoxedDefaultBeta = DEFAULT_BETA;
 
-            internal override void AddOwnArgs(List<object> args, int limit)
+            internal override void AddOwnArgs(List<object> args, int limit, string? scoreAlias)
             {
+                // YIELD_SCORE_AS is included inside the method token count for compatibility with Redis 8.4-8.8;
+                // Redis 8.10+ accepts both counted and positional forms equivalently.
                 args.Add(Method);
-                args.Add(_window.HasValue ? 6 : 4);
+                args.Add((_window.HasValue ? 6 : 4) + (scoreAlias is not null ? 2 : 0));
                 bool isDefault = ReferenceEquals(this, s_Default);
                 args.Add("ALPHA");
                 args.Add(isDefault ? BoxedDefaultAlpha : _alpha);
@@ -113,6 +126,12 @@ public sealed partial class HybridSearchQuery
                 {
                     args.Add("WINDOW");
                     args.Add(_window.GetValueOrDefault());
+                }
+
+                if (scoreAlias is not null)
+                {
+                    args.Add("YIELD_SCORE_AS");
+                    args.Add(scoreAlias);
                 }
             }
         }

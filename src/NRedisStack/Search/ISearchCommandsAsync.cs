@@ -33,6 +33,7 @@ public interface ISearchCommandsAsync
     /// <param name="index">The index name.</param>
     /// <param name="query">The query.</param>
     /// <returns>A sequence of <see langword="Row"/> values.</returns>
+    /// <exception cref="NotSupportedException">Thrown when called on a batch or transaction, as cursor iteration issues multiple commands sequentially.</exception>
     /// <remarks><seealso href="https://redis.io/commands/ft.aggregate"/></remarks>
     IAsyncEnumerable<Row> AggregateAsyncEnumerable(string index, AggregationRequest query);
 
@@ -250,6 +251,9 @@ public interface ISearchCommandsAsync
     /// <param name="limited">Removes details of reader iterator.</param>
     /// <returns></returns>
     Task<Tuple<AggregationResult, ProfilingInformation>> ProfileOnAggregateAsync(string indexName, AggregationRequest query, bool limited = false);
+
+    /// <inheritdoc cref="ISearchCommands.ProfileOnHybrid"/>
+    Task<Tuple<HybridSearchResult, ProfilingInformation>> ProfileOnHybridAsync(string indexName, HybridSearchQuery query, IReadOnlyDictionary<string, object>? parameters = null, bool limited = false);
 
     /// <summary>
     /// Search the index

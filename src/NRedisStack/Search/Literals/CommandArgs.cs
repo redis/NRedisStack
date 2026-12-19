@@ -20,6 +20,7 @@ internal class SearchArgs
     public const string FUZZY = "FUZZY";
     public const string GROUPBY = "GROUPBY";
     public const string HIGHLIGHT = "HIGHLIGHT";
+    public const string HYBRID = "HYBRID";
     public const string INCLUDE = "INCLUDE";
     public const string INCR = "INCR";
     public const string INFIELDS = "INFIELDS";
@@ -68,7 +69,9 @@ internal class SearchArgs
     public const string UNF = "UNF";
     public const string VERBATIM = "VERBATIM";
     public const string WEIGHT = "WEIGHT";
+    public const string WITHCOUNT = "WITHCOUNT";
     public const string WITHCURSOR = "WITHCURSOR";
+    public const string WITHOUTCOUNT = "WITHOUTCOUNT";
     public const string WITHPAYLOADS = "WITHPAYLOADS";
     public const string WITHSCORES = "WITHSCORES";
     public const string WITHSUFFIXTRIE = "WITHSUFFIXTRIE";

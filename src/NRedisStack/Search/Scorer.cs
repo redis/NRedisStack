@@ -38,10 +38,25 @@ public abstract class Scorer
     public static Scorer BM25StdNorm { get; } = new SimpleScorer("BM25STD.NORM");
 
     /// <summary>
-    /// A variation of BM25STD.NORM, where the scores are normalized by the linear function tanh(x).  
+    /// A variation of BM25STD.NORM, where the scores are normalized by the function tanh(x).
     /// </summary>
-    /// <param name="y">used to smooth the function and the score values.</param>
-    internal static Scorer BM25StdTanh(int y = Bm25StdTanh.DEFAULT_Y) => Bm25StdTanh.Create(y); // doesn't yet work with FT.HYBRID
+    /// <param name="factor">Smooths the function and the score values (<c>BM25STD_TANH_FACTOR</c>, an integer the server
+    /// accepts from 1 to 10000). <see langword="null"/> (the default) sends no factor, so the server uses its configured
+    /// value (<c>search-bm25std-tanh-factor</c>, 4 unless changed).</param>
+    /// <remarks>
+    /// <para>
+    /// Without a factor, this works wherever a scorer can be given. An explicit factor is not accepted everywhere:
+    /// as of Redis 8.12, <c>FT.SEARCH</c> and <c>FT.AGGREGATE</c> accept it, but the <c>SEARCH</c> clause of
+    /// <c>FT.HYBRID</c> (<see cref="HybridSearchQuery.SearchConfig"/>) does not, and the server rejects the command
+    /// with <c>Unknown argument `BM25STD_TANH_FACTOR`</c>.
+    /// </para>
+    /// <para>
+    /// The library does not check either the command or the range, so a server that starts accepting the factor in
+    /// more places needs no library change; the server reports anything it does not accept.
+    /// </para>
+    /// </remarks>
+    /// <seealso href="https://redis.io/docs/latest/develop/ai/search-and-query/advanced-concepts/scoring/"/>
+    public static Scorer BM25StdTanh(int? factor = null) => Bm25StdTanh.Create(factor);
     // ReSharper restore InconsistentNaming
 
     /// <summary>
@@ -61,25 +76,27 @@ public abstract class Scorer
 
     private sealed class Bm25StdTanh : Scorer
     {
-        private readonly int _y;
+        private readonly int? _factor;
 
-        private Bm25StdTanh(int y) => _y = y;
+        private Bm25StdTanh(int? factor) => _factor = factor;
 
         private static Bm25StdTanh? s_Default;
-        internal const int DEFAULT_Y = 4;
-        internal static Bm25StdTanh Create(int y) => y == DEFAULT_Y
-            ? (s_Default ??= new Bm25StdTanh(DEFAULT_Y)) : new(y);
+        internal static Bm25StdTanh Create(int? factor) => factor is null
+            ? (s_Default ??= new Bm25StdTanh(null)) : new(factor);
         internal override string Method => "BM25STD.TANH";
 
         /// <inheritdoc />
-        public override string ToString() => $"{Method} BM25STD_TANH_FACTOR {_y}";
+        public override string ToString() => _factor is null ? Method : $"{Method} BM25STD_TANH_FACTOR {_factor}";
 
-        internal override int GetOwnArgsCount() => 3;
+        internal override int GetOwnArgsCount() => _factor is null ? 1 : 3;
         internal override void AddOwnArgs(List<object> args)
         {
             args.Add(Method);
-            args.Add("BM25STD_TANH_FACTOR");
-            args.Add(_y);
+            if (_factor is not null)
+            {
+                args.Add("BM25STD_TANH_FACTOR");
+                args.Add(_factor.GetValueOrDefault());
+            }
         }
     }
 

@@ -117,6 +117,10 @@ public static class TimeSeriesAux
     {
         if (filter != null)
         {
+            if (filter.Count == 0)
+            {
+                throw new ArgumentException("filterByTs must contain at least one timestamp; pass null for no timestamp filter");
+            }
             args.Add(TimeSeriesArgs.FILTER_BY_TS);
             foreach (var ts in filter)
             {
@@ -149,7 +153,9 @@ public static class TimeSeriesAux
     {
         // WITHLABELS is only emitted when withLabels == true; when it is false it is a no-op, so only the
         // actively-requested case conflicts with an explicit selectLabels set.
-        if (withLabels == true && selectLabels != null)
+        // An empty selectLabels is treated as "not specified": SELECTED_LABELS with no labels would make the
+        // server consume the following FILTER keyword as a label name.
+        if (withLabels == true && selectLabels is { Count: > 0 })
         {
             throw new ArgumentException("withLabels and selectLabels cannot be specified together.");
         }
@@ -159,7 +165,7 @@ public static class TimeSeriesAux
             args.Add(TimeSeriesArgs.WITHLABELS);
         }
 
-        if (selectLabels != null)
+        if (selectLabels is { Count: > 0 })
         {
             args.Add(TimeSeriesArgs.SELECTEDLABELS);
             foreach (string label in selectLabels)

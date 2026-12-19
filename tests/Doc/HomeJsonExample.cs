@@ -98,6 +98,7 @@ public class HomeJsonExample
         Assert.True(user1Set);
         Assert.True(user2Set);
         Assert.True(user3Set);
+        WaitUntilIndexed(db, "idx:users", 3, "json");
         // REMOVE_END
 
 
@@ -214,6 +215,9 @@ public class HomeJsonExample
             new("city", "Tel Aviv")
         ]);
         // STEP_END
+        // REMOVE_START
+        WaitUntilIndexed(db, "hash-idx:users", 3, "name");
+        // REMOVE_END
 
         // STEP_START query1_hash
         SearchResult findPaulHashResult = db.FT().Search(
@@ -239,4 +243,23 @@ public class HomeJsonExample
         );
         // REMOVE_END
     }
+    // REMOVE_START
+
+    // CI has seen the first FT.SEARCH after these writes come back with no documents, or with a matching document
+    // whose fields are all missing, while the same run passes on retry. Rather than trusting one immediate read
+    // (or sleeping a fixed time), poll until every document is visible with its fields, then run the documented
+    // queries. Kept out of the published example.
+    private static void WaitUntilIndexed(IDatabase db, string index, int count, string field)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (true)
+        {
+            var docs = db.FT().Search(index, new Query("*")).Documents;
+            if (docs.Count == count && docs.All(d => !d[field].IsNull)) return;
+            Assert.True(DateTime.UtcNow < deadline,
+                $"{index}: {docs.Count(d => !d[field].IsNull)} of {count} documents visible with '{field}' after 10s");
+            Thread.Sleep(10);
+        }
+    }
+    // REMOVE_END
 }

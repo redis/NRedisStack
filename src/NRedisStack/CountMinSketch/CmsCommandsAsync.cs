@@ -53,8 +53,16 @@ public class CmsCommandsAsync : ICmsCommandsAsync
         => _db.AsTask(True(Group.InitByDimAsync(key, width, depth)));
 
     /// <inheritdoc/>
+    public Task<bool> InitByDimAsync(RedisKey key, long width, long depth, int cellSize)
+        => _db.AsTask(True(Group.InitByDimAsync(key, width, depth, LegacyCellSize(cellSize))));
+
+    /// <inheritdoc/>
     public Task<bool> InitByProbAsync(RedisKey key, double error, double probability)
         => _db.AsTask(True(Group.InitByProbAsync(key, error, probability)));
+
+    /// <inheritdoc/>
+    public Task<bool> InitByProbAsync(RedisKey key, double error, double probability, int cellSize)
+        => _db.AsTask(True(Group.InitByProbAsync(key, error, probability, LegacyCellSize(cellSize))));
 
     /// <inheritdoc/>
     public Task<bool> MergeAsync(RedisValue destination, long numKeys, RedisValue[] source, long[]? weight = null)
@@ -77,6 +85,11 @@ public class CmsCommandsAsync : ICmsCommandsAsync
         using var lease = await pending.ConfigureAwait(false);
         return lease.ToArray();
     }
+
+    // the group reads 0 as "the server's default"; these overloads always sent CELL_SIZE, so 0 stays an error
+    internal static int LegacyCellSize(int cellSize) => cellSize == 0
+        ? throw new ArgumentOutOfRangeException(nameof(cellSize), cellSize, "Cell size must be 1, 2, 4, or 8.")
+        : cellSize;
 
     internal static (RedisValue Item, long Increment)[] ToPairs(Tuple<RedisValue, long>[] itemIncrements)
     {

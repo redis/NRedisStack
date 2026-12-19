@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using NRedisStack.Search.Aggregation;
+using NRedisStack.Search.Literals;
 using StackExchange.Redis;
 
 namespace NRedisStack.Search;
@@ -20,14 +21,27 @@ public sealed partial class HybridSearchQuery
         return args;
     }
 
+    internal List<object> GetProfileArgs(string index, IReadOnlyDictionary<string, object>? parameters, bool limited)
+    {
+        _frozen = true;
+        var ownCount = GetOwnArgsCount(parameters);
+        var prefixCount = limited ? 4 : 3;
+        var args = new List<object>(prefixCount + ownCount) { index, SearchArgs.HYBRID };
+        if (limited) args.Add(SearchArgs.LIMITED);
+        args.Add(SearchArgs.QUERY);
+        AddOwnArgs(args, parameters);
+        Debug.Assert(args.Count == prefixCount + ownCount,
+            $"Arg count mismatch; check {nameof(GetOwnArgsCount)} ({ownCount}) vs {nameof(AddOwnArgs)} ({args.Count - prefixCount})");
+        return args;
+    }
+
     internal int GetOwnArgsCount(IReadOnlyDictionary<string, object>? parameters)
     {
         int count = _search.GetOwnArgsCount() + _vsim.GetOwnArgsCount(); // note index is not included here
 
         if (_combiner is not null)
         {
-            count += 1 + _combiner.GetOwnArgsCount();
-            if (_combineScoreAlias != null) count += 2;
+            count += 1 + _combiner.GetOwnArgsCount(_combineScoreAlias is not null);
         }
 
         switch (_loadFieldOrFields)
@@ -172,13 +186,7 @@ public sealed partial class HybridSearchQuery
         if (_combiner is not null)
         {
             args.Add("COMBINE");
-            _combiner.AddOwnArgs(args, _pagingCount);
-
-            if (_combineScoreAlias != null)
-            {
-                args.Add("YIELD_SCORE_AS");
-                args.Add(_combineScoreAlias);
-            }
+            _combiner.AddOwnArgs(args, _pagingCount, _combineScoreAlias);
         }
 
         switch (_loadFieldOrFields)

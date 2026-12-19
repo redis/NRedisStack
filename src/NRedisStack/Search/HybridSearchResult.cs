@@ -1,15 +1,21 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using StackExchange.Redis;
 
 namespace NRedisStack.Search;
 
 public sealed class HybridSearchResult
 {
-    private HybridSearchResult() { }
-    internal static HybridSearchResult Parse(RedisResult? result)
+    private readonly string? _scoreAlias;
+    private HybridSearchResult(string? scoreAlias = null) => _scoreAlias = scoreAlias;
+    internal static HybridSearchResult Parse(RedisResult? result, string? scoreAlias = null)
+        => Parse(result, out _, scoreAlias);
+
+    internal static HybridSearchResult Parse(RedisResult? result, out RedisResult? profile, string? scoreAlias = null)
     {
+        profile = null;
         if (result is null || result.IsNull) return null!;
-        var obj = new HybridSearchResult();
+        var obj = new HybridSearchResult(scoreAlias);
         var len = result.Length / 2;
         if (len > 0)
         {
@@ -41,6 +47,9 @@ public sealed class HybridSearchResult
                             case ResultKey.Results when value.Length > 0:
                                 obj._rawResults = value.ToArray();
                                 break;
+                            case ResultKey.Profile:
+                                profile = value;
+                                break;
                         }
                     }
                 }
@@ -60,6 +69,7 @@ public sealed class HybridSearchResult
                     "execution_time" => ResultKey.ExecutionTime,
                     "warnings" => ResultKey.Warnings,
                     "results" => ResultKey.Results,
+                    "profile" => ResultKey.Profile,
                     _ => ResultKey.Unknown
                 };
             }
@@ -104,6 +114,7 @@ public sealed class HybridSearchResult
         ExecutionTime,
         Warnings,
         Results,
+        Profile,
     }
 
     /// <summary>
@@ -135,10 +146,11 @@ public sealed class HybridSearchResult
     {
         var raw = _rawResults;
         if (raw.Length == 0) return [];
+        byte[]? scoreAliasUtf8 = _scoreAlias is not null ? Encoding.UTF8.GetBytes(_scoreAlias) : null;
         Document[] docs = new Document[raw.Length];
         for (int i = 0; i < raw.Length; i++)
         {
-            docs[i] = Document.Load(raw[i]);
+            docs[i] = Document.Load(raw[i], scoreAliasUtf8);
         }
 
         return docs;

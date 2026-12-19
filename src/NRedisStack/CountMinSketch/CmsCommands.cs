@@ -51,8 +51,16 @@ public class CmsCommands : CmsCommandsAsync, ICmsCommands
         => True(Group.InitByDimAsync(key, width, depth));
 
     /// <inheritdoc/>
+    public bool InitByDim(RedisKey key, long width, long depth, int cellSize)
+    => True(Group.InitByDimAsync(key, width, depth, LegacyCellSize(cellSize)));
+
+    /// <inheritdoc/>
     public bool InitByProb(RedisKey key, double error, double probability)
         => True(Group.InitByProbAsync(key, error, probability));
+
+    /// <inheritdoc/>
+    public bool InitByProb(RedisKey key, double error, double probability, int cellSize)
+    => True(Group.InitByProbAsync(key, error, probability, LegacyCellSize(cellSize)));
 
     /// <inheritdoc/>
     public bool Merge(RedisValue destination, long numKeys, RedisValue[] source, long[]? weight = null)

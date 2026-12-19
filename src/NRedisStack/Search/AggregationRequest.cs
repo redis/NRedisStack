@@ -7,6 +7,8 @@ public class AggregationRequest : IDialectAwareParam
 {
     private readonly List<object> args = []; // Check if Readonly
     private bool isWithCursor = false;
+    private bool? withCount = null;
+    private Scorer? scorer = null;
 
     public int? dialect { get; private set; } = null;
 
@@ -25,6 +27,35 @@ public class AggregationRequest : IDialectAwareParam
     }
 
     /// <summary>
+    /// Whether the aggregation counts every result: <c>true</c> sends <c>WITHCOUNT</c>, which makes
+    /// <see cref="AggregationResult.TotalResults"/> the exact total for the whole aggregation;
+    /// <c>false</c> sends <c>WITHOUTCOUNT</c>, which lets an aggregation sorted by a numeric field stop
+    /// once it has enough results; <c>null</c> (the default) sends neither.
+    /// </summary>
+    /// <seealso href="https://redis.io/docs/latest/commands/ft.aggregate/"/>
+    /// <remarks>
+    /// <para>
+    /// Sending neither is not the same as either option before <c>DIALECT 4</c>: the server neither
+    /// counts nor stops early. From <c>DIALECT 4</c> it behaves like <c>WITHOUTCOUNT</c>. Unless
+    /// <c>WITHCOUNT</c> is sent, <see cref="AggregationResult.TotalResults"/> is the number of rows returned.
+    /// </para>
+    /// <para>
+    /// <c>WITHCOUNT</c> gives an exact total from Redis 8.6, and can be combined with a cursor from
+    /// Redis 8.10. Earlier servers accept it without counting, except some 8.2 and 8.4 patch releases,
+    /// which reject it unless unstable features are enabled.
+    /// </para>
+    /// <para>
+    /// The server only accepts the option before the first pipeline step, so it is sent right after the
+    /// query wherever in the chain this is called; a later call replaces an earlier one.
+    /// </para>
+    /// </remarks>
+    public AggregationRequest WithCount(bool? value = true)
+    {
+        withCount = value;
+        return this;
+    }
+
+    /// <summary>
     /// Exposes the full-text score values to the aggregation pipeline via the <c>ADDSCORES</c> option.
     /// The score of each result is then available as the <c>@__score</c> field, e.g. for use in
     /// <c>SORTBY</c> or <c>APPLY</c>.
@@ -32,6 +63,29 @@ public class AggregationRequest : IDialectAwareParam
     public AggregationRequest AddScores()
     {
         args.Add(SearchArgs.ADDSCORES);
+        return this;
+    }
+
+    /// <summary>
+    /// Sets the scoring function used to score results via the <c>SCORER</c> option
+    /// (for example <see cref="Search.Scorer.BM25Std"/>, <see cref="Search.Scorer.TfIdf"/>, or
+    /// <see cref="Search.Scorer.DisMax"/>); <c>null</c> (the default) omits the option and uses the
+    /// server default scorer.
+    /// </summary>
+    /// <seealso href="https://redis.io/docs/latest/commands/ft.aggregate/"/>
+    /// <remarks>
+    /// <para>
+    /// Pair with <see cref="AddScores"/> to expose the computed scores as <c>@__score</c> in the
+    /// aggregation pipeline (for example in <c>SORTBY</c>, <c>APPLY</c>, or <c>FILTER</c>).
+    /// </para>
+    /// <para>
+    /// The server only accepts the option before the first pipeline step, so it is sent right after the
+    /// query wherever in the chain this is called; a later call replaces an earlier one.
+    /// </para>
+    /// </remarks>
+    public AggregationRequest Scorer(Scorer? scorer)
+    {
+        this.scorer = scorer;
         return this;
     }
 
@@ -183,6 +237,28 @@ public class AggregationRequest : IDialectAwareParam
             args.Add(dialect);
         }
     }
+
+    /// <summary>
+    /// Adds the request's arguments to <paramref name="target"/>, with the count and scorer options right after
+    /// the query, since the server rejects them after a pipeline step. The request's own arguments are left as
+    /// they are, so building the command again reflects the current options.
+    /// </summary>
+    internal void AddArgsTo(List<object> target)
+    {
+        target.Add(args[0]);
+        if (withCount.HasValue)
+        {
+            target.Add(withCount.Value ? SearchArgs.WITHCOUNT : SearchArgs.WITHOUTCOUNT);
+        }
+        if (scorer != null)
+        {
+            target.Add(SearchArgs.SCORER);
+            scorer.AddOwnArgs(target);
+        }
+        target.AddRange(args.Skip(1));
+    }
+
+    internal bool UsesServerTotal => withCount == true;
 
     public List<object> GetArgs()
     {

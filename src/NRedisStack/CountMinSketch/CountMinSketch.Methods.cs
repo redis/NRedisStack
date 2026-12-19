@@ -58,6 +58,10 @@ public static partial class CountMinSketchCommands
     [Resp]
     private static partial RespFragment Weights { get; }
 
+    /// <summary>The <c>CELL_SIZE</c> option of <c>CMS.INITBYDIM</c> and <c>CMS.INITBYPROB</c>; pre-framed at build time.</summary>
+    [Resp("CELL_SIZE")]
+    private static partial RespFragment CellSize { get; }
+
     /// <summary>
     /// Initializes a Count-Min Sketch to dimensions specified by user.
     /// </summary>
@@ -66,13 +70,19 @@ public static partial class CountMinSketchCommands
     /// <param name="width">Number of counters in each array. Reduces the error size.</param>
     /// <param name="depth">Number of counter-arrays. Reduces the probability for an error
     /// of a certain size (percentage of total count).</param>
+    /// <param name="cellSize">The number of bytes per counter: 1, 2, 4 or 8; or 0 to leave it to the server
+    /// (4 bytes). Needs Redis 8.12 or later when not 0.</param>
     /// <param name="flags">Command flags.</param>
     /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="cellSize"/> is not 0, 1, 2, 4 or 8.</exception>
     /// <remarks><seealso href="https://redis.io/commands/cms.initbydim"/></remarks>
     public static ValueTask InitByDimAsync(this RespCountMinSketch cms, RedisKey key, long width, long depth,
-        CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => cms.Context.SendAsync($"{InitByDim}{key}{width}{depth}",
-            flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+        int cellSize = 0, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
+        => cellSize == 0
+            ? cms.Context.SendAsync($"{InitByDim}{key}{width}{depth}",
+                flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken)
+            : cms.Context.SendAsync($"{InitByDim}{key}{width}{depth}{CellSize}{CheckCellSize(cellSize)}",
+                flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
 
     /// <summary>
     /// Initializes a Count-Min Sketch to accommodate requested tolerances.
@@ -81,13 +91,23 @@ public static partial class CountMinSketchCommands
     /// <param name="key">The name of the sketch.</param>
     /// <param name="error">Estimate size of error.</param>
     /// <param name="probability">The desired probability for inflated count.</param>
+    /// <param name="cellSize">The number of bytes per counter: 1, 2, 4 or 8; or 0 to leave it to the server
+    /// (4 bytes). Needs Redis 8.12 or later when not 0.</param>
     /// <param name="flags">Command flags.</param>
     /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="cellSize"/> is not 0, 1, 2, 4 or 8.</exception>
     /// <remarks><seealso href="https://redis.io/commands/cms.initbyprob"/></remarks>
     public static ValueTask InitByProbAsync(this RespCountMinSketch cms, RedisKey key, double error, double probability,
-        CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => cms.Context.SendAsync($"{InitByProb}{key}{error}{probability}",
-            flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+        int cellSize = 0, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
+        => cellSize == 0
+            ? cms.Context.SendAsync($"{InitByProb}{key}{error}{probability}",
+                flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken)
+            : cms.Context.SendAsync($"{InitByProb}{key}{error}{probability}{CellSize}{CheckCellSize(cellSize)}",
+                flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+
+    private static int CheckCellSize(int cellSize) => cellSize is 1 or 2 or 4 or 8
+        ? cellSize
+        : throw new ArgumentOutOfRangeException(nameof(cellSize), cellSize, "Cell size must be 1, 2, 4, or 8.");
 
     /// <summary>
     /// Increases the count of an item by an increment.
