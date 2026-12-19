@@ -217,7 +217,9 @@ public sealed class Query : IDialectAwareParam
         QueryString = queryString;
     }
 
-    internal void SerializeRedisArgs(List<object> args)
+    /// <param name="args">The list to add to.</param>
+    /// <param name="defaultDialect">The dialect to send if this query does not choose one; the query is not changed.</param>
+    internal void SerializeRedisArgs(List<object> args, int? defaultDialect = null)
     {
         args.Add(QueryString);
 
@@ -386,10 +388,10 @@ public sealed class Query : IDialectAwareParam
             }
         }
 
-        if (dialect >= 1)
+        if ((dialect ?? defaultDialect) is >= 1 and var effectiveDialect)
         {
             args.Add(SearchArgs.DIALECT);
-            args.Add(dialect);
+            args.Add(effectiveDialect);
         }
 
         if (_slop >= 0)

@@ -4203,10 +4203,10 @@ public class SearchTests(EndpointsFixture endpointsFixture, ITestOutputHelper lo
         var buildCommand = SearchCommandBuilder.Aggregate("idx:users", request);
         // expected: FT.AGGREGATE idx:users * FILTER @StatusId==1 GROUPBY 1 @CreatedDay REDUCE COUNT_DISTINCT 1 @UserId REDUCE COUNT 0 AS count DIALECT 3
         Assert.Equal("FT.AGGREGATE", buildCommand.Command);
-        Assert.Equal([
+        Assert.Equal(BuilderArgs.Wire([
             "idx:users", "*", "FILTER", "@StatusId==1", "GROUPBY", 1, "@CreatedDay", "REDUCE", "COUNT_DISTINCT", 1,
             "@UserId", "REDUCE", "COUNT", 0, "AS", "count", "DIALECT", 3
-        ], buildCommand.Args);
+        ]), BuilderArgs.Wire(buildCommand.Args));
     }
 
     [SkipIfRedisTheory(Comparison.LessThan, "7.3.240")]

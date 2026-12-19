@@ -292,7 +292,7 @@ public class KeyRoutingTests(EndpointsFixture endpointsFixture) : AbstractNRedis
             Assert.Equal(3, (await ts.RevRangeAsync(key, "-", "+", flags: flags))[0].Val);
             Assert.Equal(3, (await ts.NRangeAsync([key, other], "-", "+", flags: flags)).Length);
             Assert.Equal(2, (await ts.ReadAsync(key, 2, flags: flags)).Length);
-            Assert.Equal(1, (await ts.InfoAsync(key, flags: flags)).Rules!.Count);
+            Assert.Single((await ts.InfoAsync(key, flags: flags)).Rules!);
 
             await ts.DeleteRuleAsync(key, compacted, flags);
             Assert.Equal(1, await ts.DelAsync(key, 1, 1, flags));

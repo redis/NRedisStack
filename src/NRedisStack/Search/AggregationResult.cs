@@ -9,16 +9,16 @@ public class AggregationResult
     // internal subclass for WITHCURSOR calls, which need to be issued to the same connection
     internal sealed class WithCursorAggregationResult : AggregationResult
     {
-        internal WithCursorAggregationResult(string indexName, RedisResult result, long cursorId, IServer? server,
-            int? database, bool useServerTotal = false) : base(result, cursorId, useServerTotal)
+        internal WithCursorAggregationResult(string indexName, RedisResult result, long cursorId, RespContext context,
+            bool useServerTotal = false) : base(result, cursorId, useServerTotal)
         {
             IndexName = indexName;
-            Server = server;
-            Database = database;
+            Context = context;
         }
         public string IndexName { get; }
-        public IServer? Server { get; }
-        public int? Database { get; }
+
+        // where the cursor lives: on a cluster, a context pinned to the node that created it
+        public RespContext Context { get; }
     }
 
     /// <summary>

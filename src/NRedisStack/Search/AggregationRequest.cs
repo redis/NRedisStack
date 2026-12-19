@@ -243,7 +243,11 @@ public class AggregationRequest : IDialectAwareParam
     /// the query, since the server rejects them after a pipeline step. The request's own arguments are left as
     /// they are, so building the command again reflects the current options.
     /// </summary>
-    internal void AddArgsTo(List<object> target)
+    /// <remarks>
+    /// The dialect is added last, as <see cref="SerializeRedisArgs"/> would, but without adding it to the request: that
+    /// method appends to the request's own arguments on every call, so a request sent twice sent the dialect twice.
+    /// </remarks>
+    internal void AddArgsTo(List<object> target, int? defaultDialect)
     {
         target.Add(args[0]);
         if (withCount.HasValue)
@@ -256,6 +260,11 @@ public class AggregationRequest : IDialectAwareParam
             scorer.AddOwnArgs(target);
         }
         target.AddRange(args.Skip(1));
+        if ((dialect ?? defaultDialect) is { } effectiveDialect)
+        {
+            target.Add(SearchArgs.DIALECT);
+            target.Add(effectiveDialect);
+        }
     }
 
     internal bool UsesServerTotal => withCount == true;

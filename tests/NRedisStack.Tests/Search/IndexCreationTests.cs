@@ -1,3 +1,4 @@
+#pragma warning disable CS0618 // the obsolete builders are still tested: they render the group's request
 using System.Runtime.InteropServices;
 using StackExchange.Redis;
 using NRedisStack.Search;
@@ -47,7 +48,7 @@ public class IndexCreationTests(EndpointsFixture endpointsFixture, ITestOutputHe
             "geoshape1", "GEOSHAPE", "FLAT", INDEXMISSING,
             "vector1", "VECTOR", "FLAT", 0, INDEXMISSING
         };
-        Assert.Equal(expectedArgs, cmd.Args);
+        Assert.Equal(BuilderArgs.Wire(expectedArgs), BuilderArgs.Wire(cmd.Args));
     }
 
     [SkipIfRedisTheory(Comparison.LessThan, "7.3.240")]
@@ -243,7 +244,7 @@ public class IndexCreationTests(EndpointsFixture endpointsFixture, ITestOutputHe
             "numeric1", "NUMERIC", INDEXMISSING, SORTABLE,
             "geo1", "GEO", INDEXMISSING, SORTABLE
         };
-        Assert.Equal(expectedArgs, cmd.Args);
+        Assert.Equal(BuilderArgs.Wire(expectedArgs), BuilderArgs.Wire(cmd.Args));
     }
 
     [SkipIfRedisTheory(Comparison.LessThan, "7.3.240")]
@@ -531,7 +532,7 @@ public class IndexCreationTests(EndpointsFixture endpointsFixture, ITestOutputHe
 
         Assert.Equal(
             "FT.CREATE IDX_NAME SCHEMA vector1 VECTOR FLAT 6 DIM 2 TYPE FLOAT32 DISTANCE_METRIC L2 INDEXMISSING " +
-            "vector2 VECTOR HNSW 14 DIM 3 TYPE FLOAT64 DISTANCE_METRIC COSINE M 10 EF_CONSTRUCTION 20 EF_RUNTIME 30 EPSILON 0.7 " +
+            "vector2 VECTOR HNSW 14 DIM 3 TYPE FLOAT64 DISTANCE_METRIC COSINE M 10 EF_CONSTRUCTION 20 EF_RUNTIME 30 EPSILON 0.69999999999999996 " + // the wire form of 0.7: doubles are written as G17
             "vector3 VECTOR SVS-VAMANA 20 COMPRESSION LeanVec4x8 DIM 4 TYPE FLOAT16 DISTANCE_METRIC IP CONSTRUCTION_WINDOW_SIZE 35 GRAPH_MAX_DEGREE 17 SEARCH_WINDOW_SIZE 30 EPSILON 0.5 TRAINING_THRESHOLD 100 REDUCE 50 INDEXMISSING",
             cmd);
     }

@@ -1,3 +1,4 @@
+#pragma warning disable CS0618 // the obsolete builders are still tested: they render the group's request
 using NRedisStack.Search;
 using NRedisStack.Search.Aggregation;
 using Xunit;
@@ -10,11 +11,11 @@ namespace NRedisStack.Tests.Search;
 /// </summary>
 public class ScorerOptionTests
 {
-    private static object[] AggregateArgs(AggregationRequest request) =>
-        SearchCommandBuilder.Aggregate("idx", request).Args.Skip(1).ToArray();
+    private static string[] AggregateArgs(AggregationRequest request) =>
+        BuilderArgs.Wire(SearchCommandBuilder.Aggregate("idx", request).Args.Skip(1));
 
-    private static object[] ProfileAggregateArgs(AggregationRequest request, bool limited = false) =>
-        SearchCommandBuilder.ProfileAggregate("idx", request, limited).Args.ToArray();
+    private static string[] ProfileAggregateArgs(AggregationRequest request, bool limited = false) =>
+        BuilderArgs.Wire(SearchCommandBuilder.ProfileAggregate("idx", request, limited).Args);
 
     [Fact]
     public void AggregationSendsNoScorerOptionByDefault()
@@ -43,7 +44,7 @@ public class ScorerOptionTests
             "SORTBY", 2, "@__score", "DESC"
         ];
 
-        Assert.Equal(expected, AggregateArgs(request));
+        Assert.Equal(BuilderArgs.Wire(expected), AggregateArgs(request));
     }
 
     [Fact]
@@ -61,7 +62,7 @@ public class ScorerOptionTests
             "LOAD", 1, "@title"
         ];
 
-        Assert.Equal(expected, AggregateArgs(request));
+        Assert.Equal(BuilderArgs.Wire(expected), AggregateArgs(request));
     }
 
     [Fact]
@@ -80,7 +81,7 @@ public class ScorerOptionTests
             "LOAD", 1, "@title"
         ];
 
-        Assert.Equal(expected, AggregateArgs(request));
+        Assert.Equal(BuilderArgs.Wire(expected), AggregateArgs(request));
     }
 
     [Fact]
@@ -93,7 +94,7 @@ public class ScorerOptionTests
 
         object[] expected = ["hello", "SCORER", "BM25STD", "SORTBY", 2, "@__score", "DESC"];
 
-        Assert.Equal(expected, AggregateArgs(request));
+        Assert.Equal(BuilderArgs.Wire(expected), AggregateArgs(request));
     }
 
     [Fact]
@@ -106,7 +107,7 @@ public class ScorerOptionTests
 
         object[] expected = ["hello", "SORTBY", 2, "@__score", "DESC"];
 
-        Assert.Equal(expected, AggregateArgs(request));
+        Assert.Equal(BuilderArgs.Wire(expected), AggregateArgs(request));
     }
 
     [Fact]
@@ -117,11 +118,11 @@ public class ScorerOptionTests
 
         request.Scorer(null);
         object[] cleared = ["hello"];
-        Assert.Equal(cleared, AggregateArgs(request));
+        Assert.Equal(BuilderArgs.Wire(cleared), AggregateArgs(request));
 
         request.Scorer(Scorer.BM25Std);
         object[] updated = ["hello", "SCORER", "BM25STD"];
-        Assert.Equal(updated, AggregateArgs(request));
+        Assert.Equal(BuilderArgs.Wire(updated), AggregateArgs(request));
     }
 
     [Fact]
@@ -133,7 +134,7 @@ public class ScorerOptionTests
 
         object[] expected = ["hello", "SCORER", "BM25STD", "VERBATIM"];
 
-        Assert.Equal(expected, AggregateArgs(request));
+        Assert.Equal(BuilderArgs.Wire(expected), AggregateArgs(request));
     }
 
     [Fact]
@@ -152,6 +153,6 @@ public class ScorerOptionTests
             "LOAD", 1, "@title"
         ];
 
-        Assert.Equal(expected, ProfileAggregateArgs(request));
+        Assert.Equal(BuilderArgs.Wire(expected), ProfileAggregateArgs(request));
     }
 }

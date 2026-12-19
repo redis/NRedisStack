@@ -48,4 +48,8 @@ public static class RedisStackGroups
     /// <summary>The time series commands.</summary>
     public static RespTimeSeries TimeSeries<TTarget>(this TTarget target) where TTarget : IRespKeyspaceTarget
         => new((RespContext)target.Context);
+
+    /// <summary>The search and query commands.</summary>
+    public static RespSearch Search<TTarget>(this TTarget target) where TTarget : IRespKeyspaceTarget
+        => new((RespContext)target.Context);
 }
