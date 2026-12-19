@@ -239,7 +239,7 @@ public class KeyRoutingTests(EndpointsFixture endpointsFixture) : AbstractNRedis
             Assert.Equal([false], await json.ToggleAsync(key, "$.b", flags));
             Assert.Equal([JsonType.OBJECT], await json.TypeAsync(key, "$.o", flags));
             Assert.Equal([3.5], await json.NumIncrByAsync(key, "$.n", 2.5, flags));
-            Assert.Equal(["k"], Assert.Single(await json.ObjKeysAsync(key, "$.o", flags))!);
+            Assert.Equal(new[] { "k" }, Assert.Single(await json.ObjKeysAsync(key, "$.o", flags))!);
             Assert.Equal([1L], await json.ObjLenAsync(key, "$.o", flags));
             Assert.True(Assert.Single(await json.DebugMemoryAsync(key, flags: flags)) > 0);
             Assert.Equal("[\"xz\"]", (string?)await json.GetAsync(key, "$.s", flags: flags));
