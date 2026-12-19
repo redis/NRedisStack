@@ -1,5 +1,6 @@
 using NRedisStack.CountMinSketch.DataTypes;
 using NRedisStack.RedisStackCommands;
+using RESPite;
 using RESPite.Messages;
 using StackExchange.Redis;
 using StackExchange.Redis.Protocol;
@@ -33,6 +34,19 @@ namespace NRedisStack;
 /// </remarks>
 public static partial class CountMinSketchGroup
 {
+    /// <summary>The fields of a <c>CMS.INFO</c> reply; anything else (a newer server's additions) is skipped.</summary>
+    internal enum CmsInfoField
+    {
+        [AsciiHash("")] Unknown = 0,
+        [AsciiHash("width")] Width,
+        [AsciiHash("depth")] Depth,
+        [AsciiHash("count")] Count,
+        [AsciiHash("cell_size")] CellSize,
+    }
+
+    [AsciiHash]
+    private static partial bool TryParse(ReadOnlySpan<byte> value, out CmsInfoField field);
+
     // the command names, declared once: the generator shipped in the StackExchange.Redis package supplies the
     // bodies and checks the names at build time. A name the client does not know (all of these) is framed once
     // at startup; a name it does know would stay deferred, so the command map could still rename it.
@@ -303,10 +317,13 @@ public static partial class CountMinSketchGroup
                 if (!iter.MoveNext()) break;
                 var value = iter.Value;
 
-                if (label.Is("width"u8)) width = value.ReadInt64();
-                else if (label.Is("depth"u8)) depth = value.ReadInt64();
-                else if (label.Is("count"u8)) count = value.ReadInt64();
-                else if (label.Is("cell_size"u8)) cellSize = value.ReadInt32();
+                switch (RespFields.Read<CmsInfoField>(label, TryParse))
+                {
+                    case CmsInfoField.Width: width = value.ReadInt64(); break;
+                    case CmsInfoField.Depth: depth = value.ReadInt64(); break;
+                    case CmsInfoField.Count: count = value.ReadInt64(); break;
+                    case CmsInfoField.CellSize: cellSize = value.ReadInt32(); break;
+                }
             }
 
             return new(width, depth, count, cellSize);

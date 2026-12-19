@@ -1,5 +1,6 @@
 using NRedisStack.CuckooFilter.DataTypes;
 using NRedisStack.RedisStackCommands;
+using RESPite;
 using RESPite.Messages;
 using StackExchange.Redis;
 using StackExchange.Redis.Protocol;
@@ -16,6 +17,23 @@ namespace NRedisStack;
 /// </remarks>
 public static partial class CuckooGroup
 {
+    /// <summary>The fields of a <c>CF.INFO</c> reply; anything else (a newer server's additions) is skipped.</summary>
+    internal enum CuckooInfoField
+    {
+        [AsciiHash("")] Unknown = 0,
+        [AsciiHash("Size")] Size,
+        [AsciiHash("Number of buckets")] NumberOfBuckets,
+        [AsciiHash("Number of filters")] NumberOfFilters,
+        [AsciiHash("Number of items inserted")] NumberOfItemsInserted,
+        [AsciiHash("Number of items deleted")] NumberOfItemsDeleted,
+        [AsciiHash("Bucket size")] BucketSize,
+        [AsciiHash("Expansion rate")] ExpansionRate,
+        [AsciiHash("Max iterations")] MaxIterations,
+    }
+
+    [AsciiHash]
+    private static partial bool TryParse(ReadOnlySpan<byte> value, out CuckooInfoField field);
+
     [Resp("CF.ADD")]
     private static partial RespCommand Add { get; }
 
@@ -385,14 +403,17 @@ public static partial class CuckooGroup
                 if (!iter.MoveNext()) break;
                 var value = iter.Value;
 
-                if (label.Is("Size"u8)) size = value.ReadInt64();
-                else if (label.Is("Number of buckets"u8)) buckets = value.ReadInt64();
-                else if (label.Is("Number of filters"u8)) filters = value.ReadInt64();
-                else if (label.Is("Number of items inserted"u8)) inserted = value.ReadInt64();
-                else if (label.Is("Number of items deleted"u8)) deleted = value.ReadInt64();
-                else if (label.Is("Bucket size"u8)) bucketSize = value.ReadInt64();
-                else if (label.Is("Expansion rate"u8)) expansion = value.ReadInt64();
-                else if (label.Is("Max iterations"u8)) maxIterations = value.ReadInt64();
+                switch (RespFields.Read<CuckooInfoField>(label, TryParse))
+                {
+                    case CuckooInfoField.Size: size = value.ReadInt64(); break;
+                    case CuckooInfoField.NumberOfBuckets: buckets = value.ReadInt64(); break;
+                    case CuckooInfoField.NumberOfFilters: filters = value.ReadInt64(); break;
+                    case CuckooInfoField.NumberOfItemsInserted: inserted = value.ReadInt64(); break;
+                    case CuckooInfoField.NumberOfItemsDeleted: deleted = value.ReadInt64(); break;
+                    case CuckooInfoField.BucketSize: bucketSize = value.ReadInt64(); break;
+                    case CuckooInfoField.ExpansionRate: expansion = value.ReadInt64(); break;
+                    case CuckooInfoField.MaxIterations: maxIterations = value.ReadInt64(); break;
+                }
             }
 
             return new(size, buckets, filters, inserted, deleted, bucketSize, expansion, maxIterations);

@@ -1,5 +1,6 @@
 using NRedisStack.Bloom.DataTypes;
 using NRedisStack.RedisStackCommands;
+using RESPite;
 using RESPite.Messages;
 using StackExchange.Redis;
 using StackExchange.Redis.Protocol;
@@ -16,6 +17,20 @@ namespace NRedisStack;
 /// </remarks>
 public static partial class BloomGroup
 {
+    /// <summary>The fields of a <c>BF.INFO</c> reply; anything else (a newer server's additions) is skipped.</summary>
+    internal enum BloomInfoField
+    {
+        [AsciiHash("")] Unknown = 0,
+        [AsciiHash("Capacity")] Capacity,
+        [AsciiHash("Size")] Size,
+        [AsciiHash("Number of filters")] NumberOfFilters,
+        [AsciiHash("Number of items inserted")] NumberOfItemsInserted,
+        [AsciiHash("Expansion rate")] ExpansionRate,
+    }
+
+    [AsciiHash]
+    private static partial bool TryParse(ReadOnlySpan<byte> value, out BloomInfoField field);
+
     [Resp("BF.ADD")]
     private static partial RespCommand Add { get; }
 
@@ -294,11 +309,14 @@ public static partial class BloomGroup
                 if (!iter.MoveNext()) break;
                 var value = iter.Value;
 
-                if (label.Is("Capacity"u8)) capacity = value.ReadInt64();
-                else if (label.Is("Size"u8)) size = value.ReadInt64();
-                else if (label.Is("Number of filters"u8)) filters = value.ReadInt64();
-                else if (label.Is("Number of items inserted"u8)) inserted = value.ReadInt64();
-                else if (label.Is("Expansion rate"u8)) expansion = value.IsNull ? -1 : value.ReadInt64();
+                switch (RespFields.Read<BloomInfoField>(label, TryParse))
+                {
+                    case BloomInfoField.Capacity: capacity = value.ReadInt64(); break;
+                    case BloomInfoField.Size: size = value.ReadInt64(); break;
+                    case BloomInfoField.NumberOfFilters: filters = value.ReadInt64(); break;
+                    case BloomInfoField.NumberOfItemsInserted: inserted = value.ReadInt64(); break;
+                    case BloomInfoField.ExpansionRate: expansion = value.IsNull ? -1 : value.ReadInt64(); break;
+                }
             }
 
             return new(capacity, size, filters, inserted, expansion);

@@ -1,4 +1,6 @@
-﻿namespace NRedisStack.Literals.Enums;
+﻿using RESPite;
+
+namespace NRedisStack.Literals.Enums;
 
 /// <summary>
 /// An aggregation type to be used with a time bucket.
@@ -50,24 +52,28 @@ public enum TsAggregation
     /// The standard deviation based on the entire population
     /// The standard deviation is a measure of how widely values are dispersed from the average sample in the aggregation
     /// </summary>
+    [AsciiHash("std.p")]
     StdP,
 
     /// <summary>
     /// The standard deviation based on a sample of the population
     /// The standard deviation is a measure of how widely values are dispersed from the average sample in the aggregation
     /// </summary>
+    [AsciiHash("std.s")]
     StdS,
 
     /// <summary>
     /// The variance based on the entire population
     /// The variance is the average of the squared differences from the mean
     /// </summary>
+    [AsciiHash("var.p")]
     VarP,
 
     /// <summary>
     /// The variance based on a sample of the population
     /// The variance is the average of the squared differences from the mean
     /// </summary>
+    [AsciiHash("var.s")]
     VarS,
 
     /// <summary>

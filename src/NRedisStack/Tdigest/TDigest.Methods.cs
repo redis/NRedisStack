@@ -1,5 +1,6 @@
 using NRedisStack.RedisStackCommands;
 using NRedisStack.Tdigest.DataTypes;
+using RESPite;
 using RESPite.Messages;
 using StackExchange.Redis;
 using StackExchange.Redis.Protocol;
@@ -16,6 +17,24 @@ namespace NRedisStack;
 /// </remarks>
 public static partial class TDigestGroup
 {
+    /// <summary>The fields of a <c>TDIGEST.INFO</c> reply; anything else (a newer server's additions) is skipped.</summary>
+    internal enum TDigestInfoField
+    {
+        [AsciiHash("")] Unknown = 0,
+        [AsciiHash("Compression")] Compression,
+        [AsciiHash("Capacity")] Capacity,
+        [AsciiHash("Merged nodes")] MergedNodes,
+        [AsciiHash("Unmerged nodes")] UnmergedNodes,
+        [AsciiHash("Merged weight")] MergedWeight,
+        [AsciiHash("Unmerged weight")] UnmergedWeight,
+        [AsciiHash("Observations")] Observations,
+        [AsciiHash("Total compressions")] TotalCompressions,
+        [AsciiHash("Memory usage")] MemoryUsage,
+    }
+
+    [AsciiHash]
+    private static partial bool TryParse(ReadOnlySpan<byte> value, out TDigestInfoField field);
+
     [Resp("TDIGEST.ADD")]
     private static partial RespCommand Add { get; }
 
@@ -423,15 +442,18 @@ public static partial class TDigestGroup
                 if (!iter.MoveNext()) break;
                 var value = iter.Value;
 
-                if (label.Is("Compression"u8)) compression = value.ReadInt64();
-                else if (label.Is("Capacity"u8)) capacity = value.ReadInt64();
-                else if (label.Is("Merged nodes"u8)) mergedNodes = value.ReadInt64();
-                else if (label.Is("Unmerged nodes"u8)) unmergedNodes = value.ReadInt64();
-                else if (label.Is("Merged weight"u8)) mergedWeight = value.ReadDouble();
-                else if (label.Is("Unmerged weight"u8)) unmergedWeight = value.ReadDouble();
-                else if (label.Is("Observations"u8)) observations = value.ReadDouble();
-                else if (label.Is("Total compressions"u8)) totalCompressions = value.ReadInt64();
-                else if (label.Is("Memory usage"u8)) memoryUsage = value.ReadInt64();
+                switch (RespFields.Read<TDigestInfoField>(label, TryParse))
+                {
+                    case TDigestInfoField.Compression: compression = value.ReadInt64(); break;
+                    case TDigestInfoField.Capacity: capacity = value.ReadInt64(); break;
+                    case TDigestInfoField.MergedNodes: mergedNodes = value.ReadInt64(); break;
+                    case TDigestInfoField.UnmergedNodes: unmergedNodes = value.ReadInt64(); break;
+                    case TDigestInfoField.MergedWeight: mergedWeight = value.ReadDouble(); break;
+                    case TDigestInfoField.UnmergedWeight: unmergedWeight = value.ReadDouble(); break;
+                    case TDigestInfoField.Observations: observations = value.ReadDouble(); break;
+                    case TDigestInfoField.TotalCompressions: totalCompressions = value.ReadInt64(); break;
+                    case TDigestInfoField.MemoryUsage: memoryUsage = value.ReadInt64(); break;
+                }
             }
 
             return new(compression, capacity, mergedNodes, unmergedNodes, mergedWeight, unmergedWeight, observations, totalCompressions, memoryUsage);

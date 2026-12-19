@@ -473,7 +473,7 @@ public static partial class TimeSeriesGroup
     }
 
     internal static RespRequestFrame CreateRuleFrame(RespContext context, RedisKey sourceKey, TimeSeriesRule rule, long? alignTimestamp)
-        => context.Render($"{CreateRuleCommand}{sourceKey}{(RedisKey)rule.DestKey}{AggregationToken}{rule.Aggregation.AsArg()}{rule.TimeBucket}{alignTimestamp}");
+        => context.Render($"{CreateRuleCommand}{sourceKey}{(RedisKey)rule.DestKey}{AggregationToken}{Token(rule.Aggregation)}{rule.TimeBucket}{alignTimestamp}");
 
     /// <summary>
     /// Deletes a compaction rule.
@@ -718,7 +718,7 @@ public static partial class TimeSeriesGroup
                 cmd.AppendFormatted(GroupByToken);
                 cmd.AppendFormatted(group.Label);
                 cmd.AppendFormatted(ReduceToken);
-                cmd.AppendFormatted(group.Reducer.AsArg());
+                cmd.AppendFormatted(Token(group.Reducer));
             }
         }
         catch
@@ -808,7 +808,7 @@ public static partial class TimeSeriesGroup
 
                 // one comma-joined group per key; the server checks that the counts agree
                 cmd.AppendFormatted(AggregationToken);
-                foreach (var group in aggregations) cmd.AppendFormatted(AggregationText(group));
+                foreach (var group in aggregations) AppendAggregators(ref cmd, group);
                 cmd.AppendFormatted(timeBucket);
                 AppendBucketTimestamp(ref cmd, bt);
 
@@ -1009,7 +1009,7 @@ public static partial class TimeSeriesGroup
         if (options.DuplicatePolicy is { } policy)
         {
             cmd.AppendFormatted(policyToken);
-            cmd.AppendFormatted(policy.AsArg());
+            cmd.AppendFormatted(Token(policy));
         }
         if (options.IgnoreMaxTimeDiff is not null || options.IgnoreMaxValDiff is not null)
         {
@@ -1066,7 +1066,7 @@ public static partial class TimeSeriesGroup
         if (bt is { } value)
         {
             cmd.AppendFormatted(BucketTimestampToken);
-            cmd.AppendFormatted(value.AsArg());
+            cmd.AppendFormatted(Token(value));
         }
     }
 
@@ -1091,7 +1091,7 @@ public static partial class TimeSeriesGroup
         if (aggregation.IsEmpty) return;
         AppendAlign(ref cmd, align);
         cmd.AppendFormatted(AggregationToken);
-        cmd.AppendFormatted(AggregationText(aggregation));
+        AppendAggregators(ref cmd, aggregation);
         cmd.AppendFormatted(timeBucket);
         AppendBucketTimestamp(ref cmd, bt);
         if (empty) cmd.AppendFormatted(EmptyToken);
@@ -1111,13 +1111,17 @@ public static partial class TimeSeriesGroup
         }
     }
 
-    // "avg" or "avg,max": several aggregators report several values per bucket
-    private static string AggregationText(TsAggregations aggregations)
+    // "avg" or "avg,max": several aggregators report several values per bucket, and share one argument
+    private static void AppendAggregators(ref RespRequestBuilder cmd, TsAggregations aggregations)
     {
-        if (aggregations.Length == 1) return aggregations[0].AsArg();
+        if (aggregations.Length == 1)
+        {
+            cmd.AppendFormatted(Token(aggregations[0]));
+            return;
+        }
         var names = new string[aggregations.Length];
         for (var i = 0; i < names.Length; i++) names[i] = aggregations[i].AsArg();
-        return string.Join(",", names);
+        cmd.AppendFormatted(string.Join(",", names));
     }
 
     private static void AppendFilter(ref RespRequestBuilder cmd, ReadOnlySpan<string> filter)
@@ -1402,20 +1406,20 @@ public static partial class TimeSeriesGroup
             var iter = metadata.AggregateChildren();
             while (iter.MoveNext())
             {
-                var name = iter.Value;
+                var name = RespFields.Read<RangeMetadataField>(iter.Value, TryParse);
                 iter.DemandNext();
                 var value = iter.Value;
-                if (name.Is("group"u8))
+                switch (name)
                 {
-                    labels.Add(new("group", CommaDelimit(value)));
-                }
-                else if (name.Is("reducers"u8) && value.IsAggregate)
-                {
-                    labels.Add(new("__reducer__", CommaDelimit(value)));
-                }
-                else if (name.Is("sources"u8) && value.IsAggregate)
-                {
-                    labels.Add(new("__source__", CommaDelimit(value)));
+                    case RangeMetadataField.Group:
+                        labels.Add(new("group", CommaDelimit(value)));
+                        break;
+                    case RangeMetadataField.Reducers when value.IsAggregate:
+                        labels.Add(new("__reducer__", CommaDelimit(value)));
+                        break;
+                    case RangeMetadataField.Sources when value.IsAggregate:
+                        labels.Add(new("__source__", CommaDelimit(value)));
+                        break;
                 }
             }
         }
@@ -1473,31 +1477,31 @@ public static partial class TimeSeriesGroup
             var iter = reader.AggregateChildren();
             while (iter.MoveNext())
             {
-                var name = iter.Value.ReadString() ?? "";
+                var name = RespFields.Read<InfoField>(iter.Value, TryParse);
                 if (!iter.MoveNext()) break;
                 var value = iter.Value;
                 try
                 {
                     switch (name)
                     {
-                        case "totalSamples": totalSamples = value.ReadInt64(); break;
-                        case "memoryUsage": memoryUsage = value.ReadInt64(); break;
-                        case "retentionTime": retentionTime = value.ReadInt64(); break;
-                        case "chunkCount": chunkCount = value.ReadInt64(); break;
-                        case "chunkSize": chunkSize = value.ReadInt64(); break;
-                        case "firstTimestamp": firstTimestamp = value.ReadInt64(); break;
-                        case "lastTimestamp": lastTimestamp = value.ReadInt64(); break;
-                        case "labels": labels = ReadLabels(value); break;
-                        case "sourceKey": sourceKey = value.IsNull ? null : value.ReadString(); break;
-                        case "rules": rules = ReadRules(value); break;
-                        case "duplicatePolicy": duplicatePolicy = ReadPolicy(value); break;
-                        case "keySelfName": keySelfName = value.ReadString(); break;
-                        case "Chunks": chunks = ReadChunks(value); break;
+                        case InfoField.TotalSamples: totalSamples = value.ReadInt64(); break;
+                        case InfoField.MemoryUsage: memoryUsage = value.ReadInt64(); break;
+                        case InfoField.RetentionTime: retentionTime = value.ReadInt64(); break;
+                        case InfoField.ChunkCount: chunkCount = value.ReadInt64(); break;
+                        case InfoField.ChunkSize: chunkSize = value.ReadInt64(); break;
+                        case InfoField.FirstTimestamp: firstTimestamp = value.ReadInt64(); break;
+                        case InfoField.LastTimestamp: lastTimestamp = value.ReadInt64(); break;
+                        case InfoField.Labels: labels = ReadLabels(value); break;
+                        case InfoField.SourceKey: sourceKey = value.IsNull ? null : value.ReadString(); break;
+                        case InfoField.Rules: rules = ReadRules(value); break;
+                        case InfoField.DuplicatePolicy: duplicatePolicy = ReadPolicy(value); break;
+                        case InfoField.KeySelfName: keySelfName = value.ReadString(); break;
+                        case InfoField.Chunks: chunks = ReadChunks(value); break;
                     }
                 }
                 catch (Exception e)
                 {
-                    throw new InvalidOperationException($"{e.GetType().Name} parsing '{name}': {e.Message}", e);
+                    throw new InvalidOperationException($"{e.GetType().Name} parsing TS.INFO field {name}: {e.Message}", e);
                 }
             }
 
@@ -1507,8 +1511,10 @@ public static partial class TimeSeriesGroup
 
         private static TsDuplicatePolicy? ReadPolicy(RespReader value)
         {
-            var text = value.IsNull ? null : value.ReadString();
-            return string.IsNullOrEmpty(text) ? null : DuplicatePolicyExtensions.AsPolicy(text!.ToUpperInvariant());
+            if (value.IsNull) return null;
+            if (value.TryParseScalar(TryParse, out TsDuplicatePolicy policy)) return policy;
+            // an empty policy means the database default applies; anything else is new to us
+            return value.ScalarIsEmpty() ? null : throw new InvalidOperationException($"Unknown duplicate policy: {value.ReadString()}");
         }
 
         // RESP3: a map of destination to [bucket, aggregation, alignment]. RESP2: an array of
@@ -1546,7 +1552,10 @@ public static partial class TimeSeriesGroup
             parts.DemandNext();
             var bucket = parts.Value.ReadInt64();
             parts.DemandNext();
-            var aggregation = AggregationExtensions.AsAggregation(parts.Value.ReadString()!);
+            if (!parts.Value.TryParseScalar(TryParse, out TsAggregation aggregation))
+            {
+                throw new InvalidOperationException($"Unknown aggregation: {parts.Value.ReadString()}");
+            }
             return new(destination, bucket, aggregation);
         }
 
@@ -1563,16 +1572,16 @@ public static partial class TimeSeriesGroup
                 var fields = iter.Value.AggregateChildren();
                 while (fields.MoveNext())
                 {
-                    var name = fields.Value.ReadString();
+                    var name = RespFields.Read<ChunkField>(fields.Value, TryParse);
                     if (!fields.MoveNext()) break;
                     var field = fields.Value;
                     switch (name)
                     {
-                        case "startTimestamp": startTimestamp = field.ReadInt64(); break;
-                        case "endTimestamp": endTimestamp = field.ReadInt64(); break;
-                        case "samples": samples = field.ReadInt64(); break;
-                        case "size": size = field.ReadInt64(); break;
-                        case "bytesPerSample": bytesPerSample = field.ReadString() ?? ""; break;
+                        case ChunkField.StartTimestamp: startTimestamp = field.ReadInt64(); break;
+                        case ChunkField.EndTimestamp: endTimestamp = field.ReadInt64(); break;
+                        case ChunkField.Samples: samples = field.ReadInt64(); break;
+                        case ChunkField.Size: size = field.ReadInt64(); break;
+                        case ChunkField.BytesPerSample: bytesPerSample = field.ReadString() ?? ""; break;
                     }
                 }
                 chunks.Add(new(startTimestamp, endTimestamp, samples, size, bytesPerSample));

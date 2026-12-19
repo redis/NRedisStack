@@ -1,5 +1,6 @@
 using NRedisStack.RedisStackCommands;
 using NRedisStack.TopK.DataTypes;
+using RESPite;
 using RESPite.Messages;
 using StackExchange.Redis;
 using StackExchange.Redis.Protocol;
@@ -16,6 +17,19 @@ namespace NRedisStack;
 /// </remarks>
 public static partial class TopKGroup
 {
+    /// <summary>The fields of a <c>TOPK.INFO</c> reply; anything else (a newer server's additions) is skipped.</summary>
+    internal enum TopKInfoField
+    {
+        [AsciiHash("")] Unknown = 0,
+        [AsciiHash("k")] K,
+        [AsciiHash("width")] Width,
+        [AsciiHash("depth")] Depth,
+        [AsciiHash("decay")] Decay,
+    }
+
+    [AsciiHash]
+    private static partial bool TryParse(ReadOnlySpan<byte> value, out TopKInfoField field);
+
     [Resp("TOPK.ADD")]
     private static partial RespCommand Add { get; }
 
@@ -287,10 +301,13 @@ public static partial class TopKGroup
                 if (!iter.MoveNext()) break;
                 var value = iter.Value;
 
-                if (label.Is("k"u8)) k = value.ReadInt64();
-                else if (label.Is("width"u8)) width = value.ReadInt64();
-                else if (label.Is("depth"u8)) depth = value.ReadInt64();
-                else if (label.Is("decay"u8)) decay = value.ReadDouble();
+                switch (RespFields.Read<TopKInfoField>(label, TryParse))
+                {
+                    case TopKInfoField.K: k = value.ReadInt64(); break;
+                    case TopKInfoField.Width: width = value.ReadInt64(); break;
+                    case TopKInfoField.Depth: depth = value.ReadInt64(); break;
+                    case TopKInfoField.Decay: decay = value.ReadDouble(); break;
+                }
             }
 
             return new(k, width, depth, decay);

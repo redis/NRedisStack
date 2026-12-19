@@ -101,6 +101,31 @@ public class TimeSeriesGroupTests(EndpointsFixture endpointsFixture) : AbstractN
         Assert.Equal(1, (await db.TimeSeries.GetAsync("{ts}b"))!.Val);
     }
 
+    // every token we send as a [Resp] fragment comes back through the [AsciiHash] parsers, in both protocols
+    [Theory]
+    [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
+    public async Task EveryAggregatorAndPolicyRoundTrips(string endpointId)
+    {
+        var db = GetCleanDatabase(endpointId);
+        await db.TimeSeries.CreateAsync("{ts}source");
+        var aggregations = (TsAggregation[])Enum.GetValues(typeof(TsAggregation));
+        foreach (var aggregation in aggregations)
+        {
+            RedisKey destination = $"{{ts}}{aggregation}";
+            await db.TimeSeries.CreateAsync(destination);
+            await db.TimeSeries.CreateRuleAsync("{ts}source", new TimeSeriesRule(destination!, 1000, aggregation));
+        }
+        var rules = (await db.TimeSeries.InfoAsync("{ts}source")).Rules!;
+        Assert.Equal(aggregations, rules.Select(r => r.Aggregation).OrderBy(a => a));
+
+        foreach (TsDuplicatePolicy policy in Enum.GetValues(typeof(TsDuplicatePolicy)))
+        {
+            RedisKey key = $"{{ts}}policy-{policy}";
+            await db.TimeSeries.CreateAsync(key, duplicatePolicy: policy);
+            Assert.Equal(policy, (await db.TimeSeries.InfoAsync(key)).DuplicatePolicy);
+        }
+    }
+
     // standalone only: the filter queries name no key, so on a cluster they see whichever shard they reach
     [Fact]
     public async Task ReadsRoundTrip()
