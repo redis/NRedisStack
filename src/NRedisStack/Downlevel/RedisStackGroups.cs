@@ -44,4 +44,8 @@ public static class RedisStackGroups
     /// <summary>The JSON commands.</summary>
     public static RespJson Json<TTarget>(this TTarget target) where TTarget : IRespKeyspaceTarget
         => new((RespContext)target.Context);
+
+    /// <summary>The time series commands.</summary>
+    public static RespTimeSeries TimeSeries<TTarget>(this TTarget target) where TTarget : IRespKeyspaceTarget
+        => new((RespContext)target.Context);
 }

@@ -44,4 +44,10 @@ internal static class LegacyResults
 
     internal static TResult Map<T, TResult>(ValueTask<T> completed, Func<T, TResult> map)
         => map(completed.GetAwaiter().GetResult());
+
+    /// <summary>An array result, as the read-only list the original surface promised.</summary>
+    internal static async ValueTask<IReadOnlyList<T>> AsListAsync<T>(ValueTask<T[]> pending)
+        => await pending.ConfigureAwait(false);
+
+    internal static IReadOnlyList<T> AsList<T>(ValueTask<T[]> completed) => completed.GetAwaiter().GetResult();
 }

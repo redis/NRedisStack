@@ -189,8 +189,8 @@ public class CommandCategoryTests
         },
     };
 
-    // goes via TsAddParamsBuilder, i.e. the path that flattens to an argument list before the command
-    // builder sees it - the reason the category has to be resolved and carried on TsAddParams
+    // goes via TsAddParamsBuilder, i.e. the path where the options are captured before the command builder
+    // sees them - the reason the category has to be resolved and carried on TsAddParams
     private static SerializedCommand TsAdd(TimeStamp timestamp, TsDuplicatePolicy? policy)
     {
         var builder = new TsAddParamsBuilder().AddTimestamp(timestamp).AddValue(1d);

@@ -1,56 +1,59 @@
-using NRedisStack.Literals;
 using NRedisStack.Literals.Enums;
 using NRedisStack.DataTypes;
 using NRedisStack.RedisStackCommands;
 using StackExchange.Redis;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using static NRedisStack.TimeSeriesGroup;
 
 namespace NRedisStack;
 
+/// <summary>
+/// The time series commands as <see cref="SerializedCommand"/> values.
+/// </summary>
+/// <remarks>
+/// Superseded by the <c>db.TimeSeries</c> command group. Each builder renders the group's own request and reads
+/// it back (see <see cref="LegacyCommand"/>), so what it describes is exactly what the group sends.
+/// </remarks>
+[Obsolete("The command builders are superseded by the command groups (db.TimeSeries); they will be removed in a future version.")]
 public static class TimeSeriesCommandsBuilder
 {
     #region Create
 
     [Obsolete()]
     public static SerializedCommand Create(string key, long? retentionTime = null, IReadOnlyCollection<TimeSeriesLabel>? labels = null, bool? uncompressed = null, long? chunkSizeBytes = null, TsDuplicatePolicy? duplicatePolicy = null)
-    {
-        var parameters = new TsCreateParams(retentionTime, labels, uncompressed, chunkSizeBytes, duplicatePolicy);
-        return new(CommandCategories.WriteAccumulating, TS.CREATE, parameters.ToArray(key));
-    }
+        => Create(key, new TsCreateParams(new(retentionTime, uncompressed, chunkSizeBytes, duplicatePolicy, null, null), labels));
 
     public static SerializedCommand Create(string key, TsCreateParams parameters)
     {
-        return new(CommandCategories.WriteAccumulating, TS.CREATE, parameters.ToArray(key));
+        var frame = CreateFrame(LegacyCommand.Context, key, parameters.Options, parameters.Labels, writeEmptyLabels: false);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     #endregion
 
     #region Update
+
     [Obsolete()]
     public static SerializedCommand Alter(string key, long? retentionTime = null, long? chunkSizeBytes = null, TsDuplicatePolicy? duplicatePolicy = null, IReadOnlyCollection<TimeSeriesLabel>? labels = null)
-    {
-        var parameters = new TsAlterParams(retentionTime, chunkSizeBytes, duplicatePolicy, labels);
-        return new(CommandCategories.WriteLastWins, TS.ALTER, parameters.ToArray(key));
-    }
+        => Alter(key, new TsAlterParams(new(retentionTime, null, chunkSizeBytes, duplicatePolicy, null, null), labels));
 
     public static SerializedCommand Alter(string key, TsAlterParams parameters)
     {
-        return new(CommandCategories.WriteLastWins, TS.ALTER, parameters.ToArray(key));
+        var frame = AlterFrame(LegacyCommand.Context, key, parameters.Options, parameters.Labels, writeEmptyLabels: parameters.Labels is not null);
+        return LegacyCommand.From(CommandCategories.WriteLastWins, ref frame);
     }
 
     [Obsolete()]
     public static SerializedCommand Add(string key, TimeStamp timestamp, double value, long? retentionTime = null,
         IReadOnlyCollection<TimeSeriesLabel>? labels = null, bool? uncompressed = null,
         long? chunkSizeBytes = null, TsDuplicatePolicy? duplicatePolicy = null)
-    {
-        var parameters = new TsAddParams(timestamp, value, retentionTime, labels, uncompressed, chunkSizeBytes, duplicatePolicy);
-        return new(parameters.Category, TS.ADD, parameters.ToArray(key));
-    }
+        => Add(key, new TsAddParams(timestamp, value, new(retentionTime, uncompressed, chunkSizeBytes, duplicatePolicy, null, null), labels));
 
     public static SerializedCommand Add(string key, TsAddParams parameters)
     {
-        return new(parameters.Category, TS.ADD, parameters.ToArray(key));
+        var frame = AddFrame(LegacyCommand.Context, key, parameters.Timestamp, parameters.Value, parameters.Options, parameters.Labels);
+        return LegacyCommand.From(parameters.Category, ref frame);
     }
 
     // TS.MADD has no per-sample ON_DUPLICATE, so the effective duplicate policy is always whatever each
@@ -58,38 +61,34 @@ public static class TimeSeriesCommandsBuilder
     // therefore no call shape we can narrow this to; see TsAddParams.ResolveCategory.
     public static SerializedCommand MAdd(IReadOnlyCollection<(string key, TimeStamp timestamp, double value)> sequence)
     {
-        var args = TimeSeriesAux.BuildTsMaddArgs(sequence);
-        return new(CommandCategories.WriteAccumulating, TS.MADD, args);
+        var frame = MAddFrame(LegacyCommand.Context, ToSamples(sequence));
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     [Obsolete()]
     public static SerializedCommand IncrBy(string key, double value, TimeStamp? timestamp = null, long? retentionTime = null, IReadOnlyCollection<TimeSeriesLabel>? labels = null, bool? uncompressed = null, long? chunkSizeBytes = null)
-    {
-        var parameters = new TsIncrByParams(value, timestamp, retentionTime, labels, uncompressed, chunkSizeBytes);
-        return new(CommandCategories.WriteAccumulating, TS.INCRBY, parameters.ToArray(key));
-    }
+        => IncrBy(key, new TsIncrByParams(value, timestamp, new(retentionTime, uncompressed, chunkSizeBytes, null, null, null), labels));
 
     public static SerializedCommand IncrBy(string key, TsIncrByParams parameters)
     {
-        return new(CommandCategories.WriteAccumulating, TS.INCRBY, parameters.ToArray(key));
+        var frame = IncrByFrame(LegacyCommand.Context, decrement: false, key, parameters.Value, parameters.Timestamp, parameters.Options, parameters.Labels);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     [Obsolete()]
     public static SerializedCommand DecrBy(string key, double value, TimeStamp? timestamp = null, long? retentionTime = null, IReadOnlyCollection<TimeSeriesLabel>? labels = null, bool? uncompressed = null, long? chunkSizeBytes = null)
-    {
-        var parameters = new TsDecrByParams(value, timestamp, retentionTime, labels, uncompressed, chunkSizeBytes);
-        return new(CommandCategories.WriteAccumulating, TS.DECRBY, parameters.ToArray(key));
-    }
+        => DecrBy(key, new TsDecrByParams(value, timestamp, new(retentionTime, uncompressed, chunkSizeBytes, null, null, null), labels));
 
     public static SerializedCommand DecrBy(string key, TsDecrByParams parameters)
     {
-        return new(CommandCategories.WriteAccumulating, TS.DECRBY, parameters.ToArray(key));
+        var frame = IncrByFrame(LegacyCommand.Context, decrement: true, key, parameters.Value, parameters.Timestamp, parameters.Options, parameters.Labels);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand Del(string key, TimeStamp fromTimeStamp, TimeStamp toTimeStamp)
     {
-        var args = TimeSeriesAux.BuildTsDelArgs(key, fromTimeStamp, toTimeStamp);
-        return new(CommandCategories.WriteLastWins, TS.DEL, args);
+        var frame = DelFrame(LegacyCommand.Context, key, fromTimeStamp, toTimeStamp);
+        return LegacyCommand.From(CommandCategories.WriteLastWins, ref frame);
     }
 
     #endregion
@@ -98,16 +97,14 @@ public static class TimeSeriesCommandsBuilder
 
     public static SerializedCommand CreateRule(string sourceKey, TimeSeriesRule rule, long alignTimestamp = 0)
     {
-        var args = new List<object> { (RedisKey)sourceKey };
-        args.AddRule(rule);
-        args.Add(alignTimestamp);
-        return new(CommandCategories.WriteAccumulating, TS.CREATERULE, args);
+        var frame = CreateRuleFrame(LegacyCommand.Context, sourceKey, rule, alignTimestamp);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand DeleteRule(string sourceKey, string destKey)
     {
-        var args = new List<object> { (RedisKey)sourceKey, (RedisKey)destKey };
-        return new(CommandCategories.WriteAccumulating, TS.DELETERULE, args);
+        var frame = DeleteRuleFrame(LegacyCommand.Context, sourceKey, destKey);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     #endregion
@@ -116,15 +113,15 @@ public static class TimeSeriesCommandsBuilder
 
     public static SerializedCommand Get(string key, bool latest = false)
     {
-        return (latest) ? new(CommandCategories.ReadOnly, TS.GET, (RedisKey)key, TimeSeriesArgs.LATEST)
-            : new SerializedCommand(CommandCategories.ReadOnly, TS.GET, (RedisKey)key);
+        var frame = GetFrame(LegacyCommand.Context, key, latest);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand MGet(IReadOnlyCollection<string> filter, bool latest = false,
         bool? withLabels = null, IReadOnlyCollection<string>? selectedLabels = null)
     {
-        var args = TimeSeriesAux.BuildTsMgetArgs(latest, filter, withLabels, selectedLabels);
-        return new(CommandCategories.ReadOnly, TS.MGET, args);
+        var frame = MGetFrame(LegacyCommand.Context, Strings(filter), latest, withLabels == true, Strings(selectedLabels));
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     [OverloadResolutionPriority(1)]
@@ -141,11 +138,9 @@ public static class TimeSeriesCommandsBuilder
         TsBucketTimestamps? bt = null,
         bool empty = false)
     {
-        var args = TimeSeriesAux.BuildRangeArgs(key, fromTimeStamp, toTimeStamp,
-            latest, filterByTs, filterByValue, count, align,
-            aggregation, timeBucket, bt, empty);
-
-        return new(CommandCategories.ReadOnly, TS.RANGE, args);
+        var frame = RangeFrame(LegacyCommand.Context, reverse: false, key, fromTimeStamp, toTimeStamp, latest,
+            TimeStamps(filterByTs), filterByValue, count, align, aggregation, timeBucket, bt, empty);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     // retained for binary compatibility with 1.4.0-1.6.0 (filterByValue was (long, long)); de-prioritised
@@ -200,11 +195,9 @@ public static class TimeSeriesCommandsBuilder
         TsBucketTimestamps? bt = null,
         bool empty = false)
     {
-        var args = TimeSeriesAux.BuildRangeArgs(key, fromTimeStamp, toTimeStamp,
-            latest, filterByTs, filterByValue, count, align,
-            aggregation, timeBucket, bt, empty);
-
-        return new(CommandCategories.ReadOnly, TS.REVRANGE, args);
+        var frame = RangeFrame(LegacyCommand.Context, reverse: true, key, fromTimeStamp, toTimeStamp, latest,
+            TimeStamps(filterByTs), filterByValue, count, align, aggregation, timeBucket, bt, empty);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     // retained for binary compatibility with 1.4.0-1.6.0 (filterByValue was (long, long)); de-prioritised
@@ -261,9 +254,9 @@ public static class TimeSeriesCommandsBuilder
         TsBucketTimestamps? bt = null,
         (string, TsReduce)? groupbyTuple = null)
     {
-        var args = TimeSeriesAux.BuildMultiRangeArgs(fromTimeStamp, toTimeStamp, filter, flags, filterByTs,
-            filterByValue, selectLabels, count, align, aggregation, timeBucket, bt, groupbyTuple);
-        return new(CommandCategories.ReadOnly, TS.MRANGE, args);
+        var frame = MRangeFrame(LegacyCommand.Context, reverse: false, fromTimeStamp, toTimeStamp, Strings(filter), flags,
+            TimeStamps(filterByTs), filterByValue, Strings(selectLabels), count, align, aggregation, timeBucket, bt, groupbyTuple);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     [OverloadResolutionPriority(1)]
@@ -284,7 +277,7 @@ public static class TimeSeriesCommandsBuilder
         bool empty = false,
         (string, TsReduce)? groupbyTuple = null)
     {
-        return MRange(fromTimeStamp, toTimeStamp, filter, TimeSeriesAux.ToRangeFlags(latest, withLabels, empty),
+        return MRange(fromTimeStamp, toTimeStamp, filter, ToRangeFlags(latest, withLabels, empty),
             filterByTs, filterByValue, selectLabels, count, align, aggregation, timeBucket, bt, groupbyTuple);
     }
 
@@ -350,9 +343,9 @@ public static class TimeSeriesCommandsBuilder
         TsBucketTimestamps? bt = null,
         (string, TsReduce)? groupbyTuple = null)
     {
-        var args = TimeSeriesAux.BuildMultiRangeArgs(fromTimeStamp, toTimeStamp, filter, flags, filterByTs,
-            filterByValue, selectLabels, count, align, aggregation, timeBucket, bt, groupbyTuple);
-        return new(CommandCategories.ReadOnly, TS.MREVRANGE, args);
+        var frame = MRangeFrame(LegacyCommand.Context, reverse: true, fromTimeStamp, toTimeStamp, Strings(filter), flags,
+            TimeStamps(filterByTs), filterByValue, Strings(selectLabels), count, align, aggregation, timeBucket, bt, groupbyTuple);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     [OverloadResolutionPriority(1)]
@@ -373,7 +366,7 @@ public static class TimeSeriesCommandsBuilder
         bool empty = false,
         (string, TsReduce)? groupbyTuple = null)
     {
-        return MRevRange(fromTimeStamp, toTimeStamp, filter, TimeSeriesAux.ToRangeFlags(latest, withLabels, empty),
+        return MRevRange(fromTimeStamp, toTimeStamp, filter, ToRangeFlags(latest, withLabels, empty),
             filterByTs, filterByValue, selectLabels, count, align, aggregation, timeBucket, bt, groupbyTuple);
     }
 
@@ -429,39 +422,28 @@ public static class TimeSeriesCommandsBuilder
 
     public static SerializedCommand Info(string key, bool debug = false)
     {
-        return (debug) ? new(CommandCategories.ReadOnly, TS.INFO, (RedisKey)key, TimeSeriesArgs.DEBUG)
-            : new SerializedCommand(CommandCategories.ReadOnly, TS.INFO, (RedisKey)key);
+        var frame = InfoFrame(LegacyCommand.Context, key, debug);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand QueryIndex(IReadOnlyCollection<string> filter)
     {
-        var args = new List<object>(filter);
-        return new(CommandCategories.ReadOnly, TS.QUERYINDEX, args);
-    }
-
-    public static SerializedCommand QueryLabelNames(IReadOnlyCollection<string>? filter = null)
-    {
-        var args = new List<object> { TimeSeriesArgs.LABELS };
-        AddQueryLabelsFilter(args, filter);
-        return new(CommandCategories.ReadOnly, TS.QUERYLABELS, args);
-    }
-
-    public static SerializedCommand QueryLabelValues(string label, IReadOnlyCollection<string>? filter = null)
-    {
-        var args = new List<object> { TimeSeriesArgs.VALUES, label };
-        AddQueryLabelsFilter(args, filter);
-        return new(CommandCategories.ReadOnly, TS.QUERYLABELS, args);
+        var frame = QueryIndexFrame(LegacyCommand.Context, Strings(filter));
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     // FILTER is optional for TS.QUERYLABELS (omitting it queries all indexed series); an empty collection is
     // treated the same as "no filter" so we never emit a bare FILTER keyword (which the server rejects).
-    private static void AddQueryLabelsFilter(List<object> args, IReadOnlyCollection<string>? filter)
+    public static SerializedCommand QueryLabelNames(IReadOnlyCollection<string>? filter = null)
     {
-        if (filter is { Count: > 0 })
-        {
-            args.Add(TimeSeriesArgs.FILTER);
-            foreach (var f in filter) args.Add(f);
-        }
+        var frame = QueryLabelsFrame(LegacyCommand.Context, label: null, Strings(filter));
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
+    }
+
+    public static SerializedCommand QueryLabelValues(string label, IReadOnlyCollection<string>? filter = null)
+    {
+        var frame = QueryLabelsFrame(LegacyCommand.Context, label, Strings(filter));
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand NRange(
@@ -477,9 +459,9 @@ public static class TimeSeriesCommandsBuilder
         long? timeBucket = null,
         TsBucketTimestamps? bt = null)
     {
-        var args = TimeSeriesAux.BuildNRangeArgs(keys, fromTimeStamp, toTimeStamp, flags, filterByTs,
-            filterByValue, count, align, aggregations, timeBucket, bt);
-        return new(CommandCategories.ReadOnly, TS.NRANGE, args);
+        var frame = NRangeFrame(LegacyCommand.Context, reverse: false, Keys(keys), fromTimeStamp, toTimeStamp, flags,
+            TimeStamps(filterByTs), filterByValue, count, align, Aggregations(aggregations), timeBucket, bt);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand NRevRange(
@@ -495,22 +477,17 @@ public static class TimeSeriesCommandsBuilder
         long? timeBucket = null,
         TsBucketTimestamps? bt = null)
     {
-        var args = TimeSeriesAux.BuildNRangeArgs(keys, fromTimeStamp, toTimeStamp, flags, filterByTs,
-            filterByValue, count, align, aggregations, timeBucket, bt);
-        return new(CommandCategories.ReadOnly, TS.NREVRANGE, args);
+        var frame = NRangeFrame(LegacyCommand.Context, reverse: true, Keys(keys), fromTimeStamp, toTimeStamp, flags,
+            TimeStamps(filterByTs), filterByValue, count, align, Aggregations(aggregations), timeBucket, bt);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     // Note: the server's BLOCK group is intentionally not exposed - blocking does not compose with the
     // SE.Redis multiplexer - so this only ever builds the immediate-return form.
     public static SerializedCommand Read(string key, TimeStamp timestamp, long? maxCount = null)
     {
-        var args = new List<object> { (RedisKey)key, timestamp.Value };
-        if (maxCount.HasValue)
-        {
-            args.Add(TimeSeriesArgs.MAX_COUNT);
-            args.Add(maxCount.Value);
-        }
-        return new(CommandCategories.ReadOnly, TS.READ, args);
+        var frame = ReadFrame(LegacyCommand.Context, key, timestamp, maxCount);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     #endregion

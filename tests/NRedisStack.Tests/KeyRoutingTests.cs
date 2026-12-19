@@ -1,4 +1,6 @@
 using NRedisStack.CuckooFilter.DataTypes;
+using NRedisStack.DataTypes;
+using NRedisStack.Literals.Enums;
 using NRedisStack.RedisStackCommands;
 using StackExchange.Redis;
 using StackExchange.Redis.KeyspaceIsolation;
@@ -261,6 +263,47 @@ public class KeyRoutingTests(EndpointsFixture endpointsFixture) : AbstractNRedis
             await db.Json.MGetAsync(["{a}x", "{b}y"], "$", CommandFlags.NoRedirect));
         Assert.Contains("slot", ex.Message, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("MOVED", ex.Message);
+    }
+
+    [Theory]
+    [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
+    public async Task TimeSeriesRoutesByItsKeys(string endpointId)
+    {
+        var db = ClusterDatabase(endpointId);
+        var ts = db.WithKeyPrefix("pfx:").TimeSeries;
+        const CommandFlags flags = CommandFlags.NoRedirect;
+
+        for (int i = 0; i < Spread; i++)
+        {
+            // a rule's destination, every TS.MADD sample and every TS.NRANGE series are keys, so they share a hash tag
+            RedisKey key = $"{{ts{i}}}a", other = $"{{ts{i}}}b", compacted = $"{{ts{i}}}c";
+            await ts.CreateAsync(key, labels: [new("routing", $"r{i}")], flags: flags);
+            await ts.CreateAsync(other, flags: flags);
+            await ts.CreateAsync(compacted, flags: flags);
+            await ts.AlterAsync(key, retentionTime: 0, flags: flags);
+            await ts.CreateRuleAsync(key, new TimeSeriesRule($"{{ts{i}}}c", 1000, TsAggregation.Sum), flags: flags);
+
+            Assert.Equal(1, (long)await ts.AddAsync(key, 1, 1, flags: flags));
+            Assert.Equal([2L, 2], (await ts.MAddAsync([(key, 2, 2), (other, 2, 20)], flags)).Select(t => (long)t));
+            Assert.Equal(3, (long)await ts.IncrByAsync(key, 1, 3, flags: flags));
+            Assert.Equal(3, (long)await ts.DecrByAsync(other, 1, 3, flags: flags));
+            Assert.Equal(3, (await ts.GetAsync(key, flags: flags))!.Val);
+            Assert.Equal(3, (await ts.RangeAsync(key, "-", "+", flags: flags)).Length);
+            Assert.Equal(3, (await ts.RevRangeAsync(key, "-", "+", flags: flags))[0].Val);
+            Assert.Equal(3, (await ts.NRangeAsync([key, other], "-", "+", flags: flags)).Length);
+            Assert.Equal(2, (await ts.ReadAsync(key, 2, flags: flags)).Length);
+            Assert.Equal(1, (await ts.InfoAsync(key, flags: flags)).Rules!.Count);
+
+            await ts.DeleteRuleAsync(key, compacted, flags);
+            Assert.Equal(1, await ts.DelAsync(key, 1, 1, flags));
+            Assert.True(await db.KeyExistsAsync($"pfx:{{ts{i}}}c"));
+        }
+
+        // the filter queries name no key: they run on whichever node they reach, and see only its shard
+        await ts.QueryIndexAsync(["routing=r0"], flags);
+        await ts.QueryLabelNamesAsync(flags: flags);
+        await ts.MGetAsync(["routing=r0"], flags: flags);
+        await ts.MRangeAsync("-", "+", ["routing=r0"], flags: flags);
     }
 
 #pragma warning disable CS0618 // the obsolete builders must route the same way
