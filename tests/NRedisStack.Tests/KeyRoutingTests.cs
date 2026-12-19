@@ -211,6 +211,58 @@ public class KeyRoutingTests(EndpointsFixture endpointsFixture) : AbstractNRedis
         }
     }
 
+    [Theory]
+    [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
+    public async Task JsonRoutesByItsKeys(string endpointId)
+    {
+        var db = ClusterDatabase(endpointId);
+        var json = db.WithKeyPrefix("pfx:").Json;
+        const CommandFlags flags = CommandFlags.NoRedirect;
+
+        for (int i = 0; i < Spread; i++)
+        {
+            // JSON.MGET and JSON.MSET read and write every key locally, so they share a hash tag
+            RedisKey key = $"{{js{i}}}a", other = $"{{js{i}}}b";
+            Assert.True(await json.SetAsync(key, "$", """{"arr":[1],"s":"x","n":1,"b":true,"o":{"k":1}}""", flags: flags));
+            Assert.False(await json.SetAsync(key, "$", "{}", When.NotExists, flags: flags));
+            await json.MSetAsync([new(other, "$", "{\"s\":\"y\"}")], flags);
+            await json.MergeAsync(key, "$", """{"m":2}""", flags);
+
+            Assert.Equal([2L], await json.ArrAppendAsync(key, "$.arr", ["2"], flags));
+            Assert.Equal([3L], await json.ArrInsertAsync(key, "$.arr", 0, ["0"], flags));
+            Assert.Equal([1L], await json.ArrIndexAsync(key, "$.arr", "1", flags: flags));
+            Assert.Equal([3L], await json.ArrLenAsync(key, "$.arr", flags));
+            Assert.Equal(["2"], (await json.ArrPopAsync(key, "$.arr", flags: flags)).Select(v => (string?)v));
+            Assert.Equal([1L], await json.ArrTrimAsync(key, "$.arr", 0, 0, flags));
+            Assert.Equal([2L], await json.StrAppendAsync(key, "z", "$.s", flags));
+            Assert.Equal([2L], await json.StrLenAsync(key, "$.s", flags));
+            Assert.Equal([false], await json.ToggleAsync(key, "$.b", flags));
+            Assert.Equal([JsonType.OBJECT], await json.TypeAsync(key, "$.o", flags));
+            Assert.Equal([3.5], await json.NumIncrByAsync(key, "$.n", 2.5, flags));
+            Assert.Equal(["k"], Assert.Single(await json.ObjKeysAsync(key, "$.o", flags))!);
+            Assert.Equal([1L], await json.ObjLenAsync(key, "$.o", flags));
+            Assert.True(Assert.Single(await json.DebugMemoryAsync(key, flags: flags)) > 0);
+            Assert.Equal("[\"xz\"]", (string?)await json.GetAsync(key, "$.s", flags: flags));
+            Assert.Equal(["[\"xz\"]", "[\"y\"]"], (await json.MGetAsync([key, other], "$.s", flags)).Select(v => (string?)v));
+
+            Assert.Equal(1, await json.ClearAsync(key, "$.o", flags));
+            Assert.Equal(1, await json.DelAsync(other, flags: flags));
+            Assert.True(await db.KeyExistsAsync($"pfx:{{js{i}}}a"));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
+    public async Task JsonMGetAcrossSlotsFailsBeforeSending(string endpointId)
+    {
+        // the server answers JSON.MGET for a key in another slot with a silent nil, so only the client can catch it
+        var db = ClusterDatabase(endpointId);
+        var ex = await Assert.ThrowsAnyAsync<Exception>(async () =>
+            await db.Json.MGetAsync(["{a}x", "{b}y"], "$", CommandFlags.NoRedirect));
+        Assert.Contains("slot", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("MOVED", ex.Message);
+    }
+
 #pragma warning disable CS0618 // the obsolete builders must route the same way
     [Theory]
     [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]

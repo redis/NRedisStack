@@ -1,24 +1,46 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using NRedisStack.Json.DataTypes;
+using NRedisStack.RedisStackCommands;
 using StackExchange.Redis;
 using System.Text.Json;
-using System.Text.Json.Nodes;
+using static NRedisStack.RedisStackCommands.LegacyResults;
 
 namespace NRedisStack;
 
-public class JsonCommands(IDatabase db) : JsonCommandsAsync(db), IJsonCommands
+/// <summary>
+/// The original synchronous JSON surface, served from the <see cref="RespJson"/> group.
+/// </summary>
+/// <remarks>
+/// These methods send through a <b>blocking</b> context (<c>db.Context.Blocking()</c>), so every
+/// <see cref="ValueTask"/> comes back already completed and reading it is not a wait.
+/// </remarks>
+public class JsonCommands : JsonCommandsAsync, IJsonCommands
 {
+    private readonly IDatabase _db;
+    private readonly RespJson _blocking;
+
+    public JsonCommands(IDatabase db) : base(db)
+    {
+        _db = db;
+        _blocking = db.Context.Blocking().Json;
+    }
+
+    private RespJson Group
+    {
+        get
+        {
+            _db.SetLibraryInfoOnce();
+            return _blocking;
+        }
+    }
+
     /// <inheritdoc/>
     public RedisResult[] Resp(RedisKey key, string? path = null)
     {
-        RedisResult result = db.Execute(JsonCommandBuilder.Resp(key, path));
-
-        if (result.IsNull)
-        {
-            return [];
-        }
-
-        return (RedisResult[])result!;
+        // no group method: the reply is the document as nested RESP, which only a RedisResult can carry
+        var frame = JsonGroup.RespFrame(LegacyCommand.Context, key, string.IsNullOrEmpty(path) ? null : path);
+        var result = _db.Execute(LegacyCommand.From(CommandCategories.ReadOnly, ref frame));
+        return result.IsNull ? [] : (RedisResult[])result!;
     }
 
     /// <inheritdoc/>
@@ -41,27 +63,19 @@ public class JsonCommands(IDatabase db) : JsonCommandsAsync(db), IJsonCommands
 
     /// <inheritdoc/>
     public bool Set(RedisKey key, RedisValue path, RedisValue json, When when = When.Always, JsonNumericArrayStorage fpha = JsonNumericArrayStorage.NotSpecified)
-        => db.Execute(JsonCommandBuilder.Set(key, path, json, when, fpha)).OKtoBoolean();
-
+        => Result(Group.SetAsync(key, (string)path!, json, when, fpha));
 
     /// <inheritdoc/>
     public bool MSet(KeyPathValue[] KeyPathValueList)
-    {
-        return db.Execute(JsonCommandBuilder.MSet(KeyPathValueList)).OKtoBoolean();
-    }
+        => True(Group.MSetAsync(NotEmpty(KeyPathValueList, nameof(KeyPathValueList))));
 
     /// <inheritdoc/>
     public bool Merge(RedisKey key, RedisValue path, RedisValue json)
-    {
-        return db.Execute(JsonCommandBuilder.Merge(key, path, json)).OKtoBoolean();
-    }
+        => True(Group.MergeAsync(key, (string)path!, json));
 
     /// <inheritdoc/>
     public bool Merge(RedisKey key, RedisValue path, object obj, JsonSerializerOptions? serializerOptions = default)
-    {
-        string json = JsonSerializer.Serialize(obj, options: serializerOptions);
-        return db.Execute(JsonCommandBuilder.Merge(key, path, json)).OKtoBoolean();
-    }
+        => Merge(key, path, JsonSerializer.Serialize(obj, options: serializerOptions));
 
     /// <inheritdoc/>
     public bool SetFromFile(RedisKey key, RedisValue path, string filePath, When when = When.Always)
@@ -98,99 +112,47 @@ public class JsonCommands(IDatabase db) : JsonCommandsAsync(db), IJsonCommands
     }
 
     /// <inheritdoc/>
-    public long?[] StrAppend(RedisKey key, string value, string? path = null)
-    {
-        return db.Execute(JsonCommandBuilder.StrAppend(key, value, path)).ToNullableLongArray();
-    }
+    public long?[] StrAppend(RedisKey key, string value, string? path = null) => Result(Group.StrAppendAsync(key, value, path));
 
     /// <inheritdoc/>
-    public long?[] StrLen(RedisKey key, string? path = null)
-    {
-        return db.Execute(JsonCommandBuilder.StrLen(key, path)).ToNullableLongArray();
-    }
+    public long?[] StrLen(RedisKey key, string? path = null) => Result(Group.StrLenAsync(key, path));
 
     /// <inheritdoc/>
-    public bool?[] Toggle(RedisKey key, string? path = null)
-    {
-        RedisResult result = db.Execute(JsonCommandBuilder.Toggle(key, path));
-
-        if (result.IsNull)
-        {
-            return [];
-        }
-
-        if (result.Resp2Type == ResultType.Integer)
-        {
-            return [(long)result == 1];
-        }
-
-        return ((RedisResult[])result!).Select(x => (bool?)((long)x == 1)).ToArray();
-    }
+    public bool?[] Toggle(RedisKey key, string? path = null) => Result(Group.ToggleAsync(key, path));
 
     /// <inheritdoc/>
-    public JsonType[] Type(RedisKey key, string? path = null)
-    {
-        RedisResult result = db.Execute(JsonCommandBuilder.Type(key, path));
-        return ResponseParser.ParseJsonTypeArray(result);
-    }
+    public JsonType[] Type(RedisKey key, string? path = null) => Result(Group.TypeAsync(key, path));
 
-    public long DebugMemory(string key, string? path = null)
-    {
-        return db.Execute(JsonCommandBuilder.DebugMemory(key, path)).ToLong();
-    }
+    /// <inheritdoc/>
+    public long DebugMemory(string key, string? path = null) => Map(Group.DebugMemoryAsync(key, path), First);
 
     /// <inheritdoc/>
     public long?[] ArrAppend(RedisKey key, string? path = null, params object[] values)
-    {
-        return db.Execute(JsonCommandBuilder.ArrAppend(key, path, values)).ToNullableLongArray();
-    }
+        => Result(ArrAppend(Group, key, path, values));
 
     /// <inheritdoc/>
     public long?[] ArrIndex(RedisKey key, string path, object value, long? start = null, long? stop = null)
-    {
-        return db.Execute(JsonCommandBuilder.ArrIndex(key, path, value, start, stop)).ToNullableLongArray();
-    }
+        => Result(Group.ArrIndexAsync(key, path, Serialize(value), start, stop));
 
     /// <inheritdoc/>
     public long?[] ArrInsert(RedisKey key, string path, long index, params object[] values)
-    {
-        return db.Execute(JsonCommandBuilder.ArrInsert(key, path, index, values)).ToNullableLongArray();
-    }
+        => Result(Group.ArrInsertAsync(key, path, index, Serialize(NotEmpty(values, nameof(values)))));
 
     /// <inheritdoc/>
-    public long?[] ArrLen(RedisKey key, string? path = null)
-    {
-        return db.Execute(JsonCommandBuilder.ArrLen(key, path)).ToNullableLongArray();
-    }
+    public long?[] ArrLen(RedisKey key, string? path = null) => Result(Group.ArrLenAsync(key, path));
 
     /// <inheritdoc/>
     public RedisResult[] ArrPop(RedisKey key, string? path = null, long? index = null)
-    {
-        RedisResult result = db.Execute(JsonCommandBuilder.ArrPop(key, path, index));
-
-        return result.Resp2Type switch
-        {
-            ResultType.Array => (RedisResult[])result!,
-            ResultType.BulkString => [result],
-            _ => []
-        };
-    }
+        => Map(Group.ArrPopAsync(key, path, index), ToResults);
 
     /// <inheritdoc/>
-    public long?[] ArrTrim(RedisKey key, string path, long start, long stop) =>
-        db.Execute(JsonCommandBuilder.ArrTrim(key, path, start, stop)).ToNullableLongArray();
+    public long?[] ArrTrim(RedisKey key, string path, long start, long stop) => Result(Group.ArrTrimAsync(key, path, start, stop));
 
     /// <inheritdoc/>
-    public long Clear(RedisKey key, string? path = null)
-    {
-        return db.Execute(JsonCommandBuilder.Clear(key, path)).ToLong();
-    }
+    public long Clear(RedisKey key, string? path = null) => Result(Group.ClearAsync(key, path));
 
     /// <inheritdoc/>
-    public long Del(RedisKey key, string? path = null)
-    {
-        return db.Execute(JsonCommandBuilder.Del(key, path)).ToLong();
-    }
+    public long Del(RedisKey key, string? path = null) => Result(Group.DelAsync(key, path));
 
     /// <inheritdoc/>
     public long Forget(RedisKey key, string? path = null) => Del(key, path);
@@ -198,62 +160,30 @@ public class JsonCommands(IDatabase db) : JsonCommandsAsync(db), IJsonCommands
     /// <inheritdoc/>
     public RedisResult Get(RedisKey key, RedisValue? indent = null, RedisValue? newLine = null,
         RedisValue? space = null, RedisValue? path = null)
-    {
-        return db.Execute(JsonCommandBuilder.Get(key, indent, newLine, space, path));
-    }
+        => Map(Group.GetAsync(key, path is null ? null : (string)path.Value!, Text(indent), Text(newLine), Text(space)), ToResult);
 
     /// <inheritdoc/>
     public RedisResult Get(RedisKey key, string[] paths, RedisValue? indent = null, RedisValue? newLine = null,
         RedisValue? space = null)
-    {
-        return db.Execute(JsonCommandBuilder.Get(key, paths, indent, newLine, space));
-    }
+        => Map(Group.GetAsync(key, paths, Text(indent), Text(newLine), Text(space)), ToResult);
 
     /// <inheritdoc/>
     public T? Get<T>(RedisKey key, string path = "$", JsonSerializerOptions? serializerOptions = null)
-    {
-        var res = db.Execute(JsonCommandBuilder.Get<T>(key, path));
-        if (res.Resp2Type == ResultType.BulkString && !res.IsNull)
-        {
-            var arr = JsonSerializer.Deserialize<JsonArray>(res.ToString());
-            if (arr?.Count > 0)
-            {
-                return JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(arr[0]), serializerOptions);
-            }
-        }
-
-        return default;
-    }
+        => FirstMatch<T>(Result(Group.GetAsync(key, path)), serializerOptions);
 
     /// <inheritdoc/>
     public IEnumerable<T?> GetEnumerable<T>(RedisKey key, string path = "$")
-    {
-        RedisResult res = db.Execute(JsonCommandBuilder.Get<T>(key, path));
-        return JsonSerializer.Deserialize<IEnumerable<T>>(res.ToString())!;
-    }
+        => AllMatches<T>(Result(Group.GetAsync(key, path)));
 
     /// <inheritdoc/>
-    public RedisResult[] MGet(RedisKey[] keys, string path)
-    {
-        return db.Execute(JsonCommandBuilder.MGet(keys, path)).ToArray();
-    }
+    public RedisResult[] MGet(RedisKey[] keys, string path) => Map(Group.MGetAsync(keys, path), ToResults);
 
     /// <inheritdoc/>
-    public double?[] NumIncrby(RedisKey key, string path, double value)
-    {
-        var res = db.Execute(JsonCommandBuilder.NumIncrby(key, path, value));
-        return ResponseParser.ParseJsonDoubleArray(res);
-    }
+    public double?[] NumIncrby(RedisKey key, string path, double value) => Result(Group.NumIncrByAsync(key, path, value));
 
     /// <inheritdoc/>
-    public IEnumerable<HashSet<string>> ObjKeys(RedisKey key, string? path = null)
-    {
-        return db.Execute(JsonCommandBuilder.ObjKeys(key, path)).ToHashSets();
-    }
+    public IEnumerable<HashSet<string>> ObjKeys(RedisKey key, string? path = null) => Map(Group.ObjKeysAsync(key, path), ToHashSets);
 
     /// <inheritdoc/>
-    public long?[] ObjLen(RedisKey key, string? path = null)
-    {
-        return db.Execute(JsonCommandBuilder.ObjLen(key, path)).ToNullableLongArray();
-    }
+    public long?[] ObjLen(RedisKey key, string? path = null) => Result(Group.ObjLenAsync(key, path));
 }

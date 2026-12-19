@@ -40,4 +40,8 @@ public static class RedisStackGroups
     /// <summary>The t-digest commands.</summary>
     public static RespTDigest TDigest<TTarget>(this TTarget target) where TTarget : IRespKeyspaceTarget
         => new((RespContext)target.Context);
+
+    /// <summary>The JSON commands.</summary>
+    public static RespJson Json<TTarget>(this TTarget target) where TTarget : IRespKeyspaceTarget
+        => new((RespContext)target.Context);
 }

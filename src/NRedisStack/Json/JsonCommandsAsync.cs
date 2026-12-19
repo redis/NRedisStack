@@ -1,129 +1,120 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using NRedisStack.Json.DataTypes;
+using NRedisStack.RedisStackCommands;
 using StackExchange.Redis;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using static NRedisStack.RedisStackCommands.LegacyResults;
 
 namespace NRedisStack;
 
-public class JsonCommandsAsync(IDatabaseAsync db) : IJsonCommandsAsync
+/// <summary>
+/// The original JSON surface, served from the <see cref="RespJson"/> group.
+/// </summary>
+/// <remarks>
+/// Every method here is a thin proxy: <c>db.Json.XxxAsync(...)</c> plus whatever adaptation the old signature
+/// needs (serializing objects, and the <see cref="RedisResult"/> shapes the old methods returned). New code should
+/// use the group, whose <see cref="ValueTask"/> methods take a flags argument and a cancellation token.
+/// </remarks>
+public class JsonCommandsAsync : IJsonCommandsAsync
 {
-    public async Task<long?[]> ArrAppendAsync(RedisKey key, string? path = null, params object[] values)
+    private readonly IDatabaseAsync _db;
+    private readonly RespJson _group;
+
+    public JsonCommandsAsync(IDatabaseAsync db)
     {
-        return (await db.ExecuteAsync(JsonCommandBuilder.ArrAppend(key, path, values))).ToNullableLongArray();
+        _db = db;
+        _group = db.Json;
     }
 
-    public async Task<long?[]> ArrIndexAsync(RedisKey key, string path, object value, long? start = null,
-        long? stop = null)
+    private RespJson Group
     {
-        return (await db.ExecuteAsync(JsonCommandBuilder.ArrIndex(key, path, value, start, stop)))
-            .ToNullableLongArray();
-    }
-
-    public async Task<long?[]> ArrInsertAsync(RedisKey key, string path, long index, params object[] values)
-    {
-        return (await db.ExecuteAsync(JsonCommandBuilder.ArrInsert(key, path, index, values))).ToNullableLongArray();
-    }
-
-    public async Task<long?[]> ArrLenAsync(RedisKey key, string? path = null)
-    {
-        return (await db.ExecuteAsync(JsonCommandBuilder.ArrLen(key, path))).ToNullableLongArray();
-    }
-
-    public async Task<RedisResult[]> ArrPopAsync(RedisKey key, string? path = null, long? index = null)
-    {
-        RedisResult result = await db.ExecuteAsync(JsonCommandBuilder.ArrPop(key, path, index));
-
-        return result.Resp2Type switch
+        get
         {
-            ResultType.Array => (RedisResult[])result!,
-            ResultType.BulkString => [result],
-            _ => []
-        };
-    }
-
-    public async Task<long?[]> ArrTrimAsync(RedisKey key, string path, long start, long stop) =>
-        (await db.ExecuteAsync(JsonCommandBuilder.ArrTrim(key, path, start, stop))).ToNullableLongArray();
-
-    public async Task<long> ClearAsync(RedisKey key, string? path = null)
-    {
-        return (await db.ExecuteAsync(JsonCommandBuilder.Clear(key, path))).ToLong();
-    }
-
-    public async Task<long> DelAsync(RedisKey key, string? path = null)
-    {
-        return (await db.ExecuteAsync(JsonCommandBuilder.Del(key, path))).ToLong();
-    }
-
-    public Task<long> ForgetAsync(RedisKey key, string? path = null) => DelAsync(key, path);
-
-    public async Task<RedisResult> GetAsync(RedisKey key, RedisValue? indent = null, RedisValue? newLine = null,
-        RedisValue? space = null,
-        RedisValue? path = null)
-    {
-        return await db.ExecuteAsync(JsonCommandBuilder.Get(key, indent, newLine, space, path));
-    }
-
-    public async Task<RedisResult> GetAsync(RedisKey key, string[] paths, RedisValue? indent = null,
-        RedisValue? newLine = null,
-        RedisValue? space = null)
-    {
-        return await db.ExecuteAsync(JsonCommandBuilder.Get(key, paths, indent, newLine, space));
-    }
-
-    public async Task<T?> GetAsync<T>(RedisKey key, string path = "$", JsonSerializerOptions? serializerOptions = null)
-    {
-        var res = await db.ExecuteAsync(JsonCommandBuilder.Get<T>(key, path));
-        if (res.Resp2Type == ResultType.BulkString && !res.IsNull)
-        {
-            var arr = JsonSerializer.Deserialize<JsonArray>(res.ToString());
-            if (arr?.Count > 0)
-            {
-                return JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(arr[0]), serializerOptions);
-            }
+            _db.SetLibraryInfoOnce();
+            return _group;
         }
-
-        return default;
     }
 
     /// <inheritdoc/>
-    public async Task<IEnumerable<T?>> GetEnumerableAsync<T>(RedisKey key, string path = "$")
-    {
-        RedisResult res = await db.ExecuteAsync(JsonCommandBuilder.Get<T>(key, path));
-        return JsonSerializer.Deserialize<IEnumerable<T>>(res.ToString())!;
-    }
+    public Task<long?[]> ArrAppendAsync(RedisKey key, string? path = null, params object[] values)
+        => _db.AsTask(ArrAppend(Group, key, path, values));
 
-    public async Task<RedisResult[]> MGetAsync(RedisKey[] keys, string path)
-    {
-        return (await db.ExecuteAsync(JsonCommandBuilder.MGet(keys, path))).ToArray();
-    }
+    /// <inheritdoc/>
+    public Task<long?[]> ArrIndexAsync(RedisKey key, string path, object value, long? start = null,
+        long? stop = null)
+        => _db.AsTask(Group.ArrIndexAsync(key, path, Serialize(value), start, stop));
 
-    public async Task<double?[]> NumIncrbyAsync(RedisKey key, string path, double value)
-    {
-        var res = await db.ExecuteAsync(JsonCommandBuilder.NumIncrby(key, path, value));
-        return ResponseParser.ParseJsonDoubleArray(res);
-    }
+    /// <inheritdoc/>
+    public Task<long?[]> ArrInsertAsync(RedisKey key, string path, long index, params object[] values)
+        => _db.AsTask(Group.ArrInsertAsync(key, path, index, Serialize(NotEmpty(values, nameof(values)))));
 
-    public async Task<IEnumerable<HashSet<string>>> ObjKeysAsync(RedisKey key, string? path = null)
-    {
-        return (await db.ExecuteAsync(JsonCommandBuilder.ObjKeys(key, path))).ToHashSets();
-    }
+    /// <inheritdoc/>
+    public Task<long?[]> ArrLenAsync(RedisKey key, string? path = null)
+        => _db.AsTask(Group.ArrLenAsync(key, path));
 
-    public async Task<long?[]> ObjLenAsync(RedisKey key, string? path = null)
-    {
-        return (await db.ExecuteAsync(JsonCommandBuilder.ObjLen(key, path))).ToNullableLongArray();
-    }
+    /// <inheritdoc/>
+    public Task<RedisResult[]> ArrPopAsync(RedisKey key, string? path = null, long? index = null)
+        => _db.AsTask(MapAsync(Group.ArrPopAsync(key, path, index), ToResults));
 
+    /// <inheritdoc/>
+    public Task<long?[]> ArrTrimAsync(RedisKey key, string path, long start, long stop)
+        => _db.AsTask(Group.ArrTrimAsync(key, path, start, stop));
+
+    /// <inheritdoc/>
+    public Task<long> ClearAsync(RedisKey key, string? path = null)
+        => _db.AsTask(Group.ClearAsync(key, path));
+
+    /// <inheritdoc/>
+    public Task<long> DelAsync(RedisKey key, string? path = null)
+        => _db.AsTask(Group.DelAsync(key, path));
+
+    /// <inheritdoc/>
+    public Task<long> ForgetAsync(RedisKey key, string? path = null) => DelAsync(key, path);
+
+    /// <inheritdoc/>
+    public Task<RedisResult> GetAsync(RedisKey key, RedisValue? indent = null, RedisValue? newLine = null,
+        RedisValue? space = null,
+        RedisValue? path = null)
+        => _db.AsTask(MapAsync(Group.GetAsync(key, path is null ? null : (string)path.Value!, Text(indent), Text(newLine), Text(space)), ToResult));
+
+    /// <inheritdoc/>
+    public Task<RedisResult> GetAsync(RedisKey key, string[] paths, RedisValue? indent = null,
+        RedisValue? newLine = null,
+        RedisValue? space = null)
+        => _db.AsTask(MapAsync(Group.GetAsync(key, paths, Text(indent), Text(newLine), Text(space)), ToResult));
+
+    /// <inheritdoc/>
+    public Task<T?> GetAsync<T>(RedisKey key, string path = "$", JsonSerializerOptions? serializerOptions = null)
+        => _db.AsTask(MapAsync(Group.GetAsync(key, path), json => FirstMatch<T>(json, serializerOptions)));
+
+    /// <inheritdoc/>
+    public Task<IEnumerable<T?>> GetEnumerableAsync<T>(RedisKey key, string path = "$")
+        => _db.AsTask(MapAsync(Group.GetAsync(key, path), AllMatches<T>));
+
+    /// <inheritdoc/>
+    public Task<RedisResult[]> MGetAsync(RedisKey[] keys, string path)
+        => _db.AsTask(MapAsync(Group.MGetAsync(keys, path), ToResults));
+
+    /// <inheritdoc/>
+    public Task<double?[]> NumIncrbyAsync(RedisKey key, string path, double value)
+        => _db.AsTask(Group.NumIncrByAsync(key, path, value));
+
+    /// <inheritdoc/>
+    public Task<IEnumerable<HashSet<string>>> ObjKeysAsync(RedisKey key, string? path = null)
+        => _db.AsTask(MapAsync(Group.ObjKeysAsync(key, path), ToHashSets));
+
+    /// <inheritdoc/>
+    public Task<long?[]> ObjLenAsync(RedisKey key, string? path = null)
+        => _db.AsTask(Group.ObjLenAsync(key, path));
+
+    /// <inheritdoc/>
     public async Task<RedisResult[]> RespAsync(RedisKey key, string? path = null)
     {
-        RedisResult result = await db.ExecuteAsync(JsonCommandBuilder.Resp(key, path));
-
-        if (result.IsNull)
-        {
-            return [];
-        }
-
-        return (RedisResult[])result!;
+        // no group method: the reply is the document as nested RESP, which only a RedisResult can carry
+        var frame = JsonGroup.RespFrame(LegacyCommand.Context, key, string.IsNullOrEmpty(path) ? null : path);
+        var result = await _db.ExecuteAsync(LegacyCommand.From(CommandCategories.ReadOnly, ref frame));
+        return result.IsNull ? [] : (RedisResult[])result!;
     }
 
     /// <inheritdoc/>
@@ -144,30 +135,24 @@ public class JsonCommandsAsync(IDatabaseAsync db) : IJsonCommandsAsync
         return SetAsync(key, path, json, when, fpha);
     }
 
-    public async Task<bool> SetAsync(RedisKey key, RedisValue path, RedisValue json, When when = When.Always, JsonNumericArrayStorage fpha = JsonNumericArrayStorage.NotSpecified)
-    {
-        return (await db.ExecuteAsync(JsonCommandBuilder.Set(key, path, json, when, fpha))).OKtoBoolean();
-    }
-
-    public async Task<bool> MSetAsync(KeyPathValue[] KeyPathValueList)
-    {
-        return (await db.ExecuteAsync(JsonCommandBuilder.MSet(KeyPathValueList))).OKtoBoolean();
-    }
+    /// <inheritdoc/>
+    public Task<bool> SetAsync(RedisKey key, RedisValue path, RedisValue json, When when = When.Always, JsonNumericArrayStorage fpha = JsonNumericArrayStorage.NotSpecified)
+        => _db.AsTask(Group.SetAsync(key, (string)path!, json, when, fpha));
 
     /// <inheritdoc/>
-    public async Task<bool> MergeAsync(RedisKey key, RedisValue path, RedisValue json)
-    {
-        return (await db.ExecuteAsync(JsonCommandBuilder.Merge(key, path, json))).OKtoBoolean();
-    }
+    public Task<bool> MSetAsync(KeyPathValue[] KeyPathValueList)
+        => _db.AsTask(TrueAsync(Group.MSetAsync(NotEmpty(KeyPathValueList, nameof(KeyPathValueList)))));
 
     /// <inheritdoc/>
-    public async Task<bool> MergeAsync(RedisKey key, RedisValue path, object obj,
+    public Task<bool> MergeAsync(RedisKey key, RedisValue path, RedisValue json)
+        => _db.AsTask(TrueAsync(Group.MergeAsync(key, (string)path!, json)));
+
+    /// <inheritdoc/>
+    public Task<bool> MergeAsync(RedisKey key, RedisValue path, object obj,
         JsonSerializerOptions? serializerOptions = default)
-    {
-        string json = JsonSerializer.Serialize(obj, options: serializerOptions);
-        return (await db.ExecuteAsync(JsonCommandBuilder.Merge(key, path, json))).OKtoBoolean();
-    }
+        => MergeAsync(key, path, JsonSerializer.Serialize(obj, options: serializerOptions));
 
+    /// <inheritdoc/>
     public async Task<bool> SetFromFileAsync(RedisKey key, RedisValue path, string filePath, When when = When.Always)
     {
         if (!File.Exists(filePath))
@@ -182,7 +167,7 @@ public class JsonCommandsAsync(IDatabaseAsync db) : IJsonCommandsAsync
     /// <inheritdoc/>
     public Task<int> SetFromDirectoryAsync(RedisValue path, string filesPath, When when = When.Always)
     {
-        db.ThrowIfDeferred(nameof(SetFromDirectoryAsync));
+        _db.ThrowIfDeferred(nameof(SetFromDirectoryAsync));
         return SetFromDirectoryCoreAsync(path, filesPath, when);
     }
 
@@ -208,41 +193,82 @@ public class JsonCommandsAsync(IDatabaseAsync db) : IJsonCommandsAsync
         return inserted;
     }
 
-    public async Task<long?[]> StrAppendAsync(RedisKey key, string value, string? path = null)
+    /// <inheritdoc/>
+    public Task<long?[]> StrAppendAsync(RedisKey key, string value, string? path = null)
+        => _db.AsTask(Group.StrAppendAsync(key, value, path));
+
+    /// <inheritdoc/>
+    public Task<long?[]> StrLenAsync(RedisKey key, string? path = null)
+        => _db.AsTask(Group.StrLenAsync(key, path));
+
+    /// <inheritdoc/>
+    public Task<bool?[]> ToggleAsync(RedisKey key, string? path = null)
+        => _db.AsTask(Group.ToggleAsync(key, path));
+
+    /// <inheritdoc/>
+    public Task<JsonType[]> TypeAsync(RedisKey key, string? path = null)
+        => _db.AsTask(Group.TypeAsync(key, path));
+
+    /// <inheritdoc/>
+    public Task<long> DebugMemoryAsync(string key, string? path = null)
+        => _db.AsTask(MapAsync(Group.DebugMemoryAsync(key, path), First));
+
+    // the group's ArrAppendAsync needs a path; the old surface could leave it off (the root, as a legacy path)
+    internal static ValueTask<long?[]> ArrAppend(RespJson group, RedisKey key, string? path, object[] values, CommandFlags flags = CommandFlags.None)
     {
-        return (await db.ExecuteAsync(JsonCommandBuilder.StrAppend(key, value, path))).ToNullableLongArray();
+        var json = Serialize(NotEmpty(values, nameof(values)));
+        if (path is not null) return group.ArrAppendAsync(key, path, json, flags);
+
+        var frame = JsonGroup.ArrAppendFrame(group.Context, key, null, json);
+        return group.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), JsonGroup.NullableInt64s, default);
     }
 
-    public async Task<long?[]> StrLenAsync(RedisKey key, string? path = null)
-    {
-        return (await db.ExecuteAsync(JsonCommandBuilder.StrLen(key, path))).ToNullableLongArray();
-    }
+    // the old surface took objects, and sent each as JSON
+    internal static RedisValue Serialize(object value) => JsonSerializer.Serialize(value);
 
-    public async Task<bool?[]> ToggleAsync(RedisKey key, string? path = null)
+    internal static RedisValue[] Serialize(object[] values)
     {
-        RedisResult result = await db.ExecuteAsync(JsonCommandBuilder.Toggle(key, path));
-
-        if (result.IsNull)
+        var result = new RedisValue[values.Length];
+        for (int i = 0; i < result.Length; i++)
         {
-            return [];
+            result[i] = JsonSerializer.Serialize(values[i]);
+        }
+        return result;
+    }
+
+    internal static string? Text(RedisValue? value) => value is null ? null : (string?)value.Value;
+
+    // the old surface rejected an empty list
+    internal static T[] NotEmpty<T>(T[] values, string paramName)
+        => values.Length < 1 ? throw new ArgumentOutOfRangeException(paramName) : values;
+
+    // the old surface handed back the raw reply: bulk strings, nil where nothing matched
+    internal static RedisResult ToResult(RedisValue value) => RedisResult.Create(value, ResultType.BulkString);
+
+    internal static RedisResult[] ToResults(RedisValue[] values) => Array.ConvertAll(values, ToResult);
+
+    // a non-object match read as an empty set
+    internal static IEnumerable<HashSet<string>> ToHashSets(string[]?[] names)
+        => Array.ConvertAll(names, set => set is null ? [] : new HashSet<string>(set));
+
+    internal static long First(long?[] values)
+        => values.Length > 0 && values[0] is long value ? value : throw new ArgumentNullException("result");
+
+    // JSON.GET with a JSONPath answers an array of matches: the old surface deserialized the first
+    internal static T? FirstMatch<T>(RedisValue json, JsonSerializerOptions? serializerOptions)
+    {
+        if (!json.IsNull)
+        {
+            var arr = JsonSerializer.Deserialize<JsonArray>((string)json!);
+            if (arr?.Count > 0)
+            {
+                return JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(arr[0]), serializerOptions);
+            }
         }
 
-        if (result.Resp2Type == ResultType.Integer)
-        {
-            return [(long)result == 1];
-        }
-
-        return ((RedisResult[])result!).Select(x => (bool?)((long)x == 1)).ToArray();
+        return default;
     }
 
-    public async Task<JsonType[]> TypeAsync(RedisKey key, string? path = null)
-    {
-        RedisResult result = await db.ExecuteAsync(JsonCommandBuilder.Type(key, path));
-        return ResponseParser.ParseJsonTypeArray(result);
-    }
-
-    public async Task<long> DebugMemoryAsync(string key, string? path = null)
-    {
-        return (await db.ExecuteAsync(JsonCommandBuilder.DebugMemory(key, path))).ToLong();
-    }
+    internal static IEnumerable<T?> AllMatches<T>(RedisValue json)
+        => JsonSerializer.Deserialize<IEnumerable<T>>((string)json!)!;
 }

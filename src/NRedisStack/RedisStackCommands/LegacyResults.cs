@@ -38,4 +38,10 @@ internal static class LegacyResults
     }
 
     internal static T Result<T>(ValueTask<T> completed) => completed.GetAwaiter().GetResult();
+
+    internal static async ValueTask<TResult> MapAsync<T, TResult>(ValueTask<T> pending, Func<T, TResult> map)
+        => map(await pending.ConfigureAwait(false));
+
+    internal static TResult Map<T, TResult>(ValueTask<T> completed, Func<T, TResult> map)
+        => map(completed.GetAwaiter().GetResult());
 }
