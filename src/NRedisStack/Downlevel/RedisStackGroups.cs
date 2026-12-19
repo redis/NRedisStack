@@ -32,4 +32,8 @@ public static class RedisStackGroups
     /// <summary>The Cuckoo filter commands.</summary>
     public static RespCuckoo Cuckoo<TTarget>(this TTarget target) where TTarget : IRespKeyspaceTarget
         => new((RespContext)target.Context);
+
+    /// <summary>The Top-K commands.</summary>
+    public static RespTopK TopK<TTarget>(this TTarget target) where TTarget : IRespKeyspaceTarget
+        => new((RespContext)target.Context);
 }

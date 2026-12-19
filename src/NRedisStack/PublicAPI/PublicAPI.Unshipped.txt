@@ -39,6 +39,7 @@ NRedisStack.Downlevel.RedisStackGroups
 static NRedisStack.Downlevel.RedisStackGroups.Bloom<TTarget>(this TTarget target) -> NRedisStack.RespBloom
 static NRedisStack.Downlevel.RedisStackGroups.CountMinSketch<TTarget>(this TTarget target) -> NRedisStack.RespCountMinSketch
 static NRedisStack.Downlevel.RedisStackGroups.Cuckoo<TTarget>(this TTarget target) -> NRedisStack.RespCuckoo
+static NRedisStack.Downlevel.RedisStackGroups.TopK<TTarget>(this TTarget target) -> NRedisStack.RespTopK
 NRedisStack.ISearchCommands.ProfileOnHybrid(string! indexName, NRedisStack.Search.HybridSearchQuery! query, System.Collections.Generic.IReadOnlyDictionary<string!, object!>? parameters = null, bool limited = false) -> System.Tuple<NRedisStack.Search.HybridSearchResult!, NRedisStack.Search.ProfilingInformation!>!
 NRedisStack.ISearchCommandsAsync.ProfileOnHybridAsync(string! indexName, NRedisStack.Search.HybridSearchQuery! query, System.Collections.Generic.IReadOnlyDictionary<string!, object!>? parameters = null, bool limited = false) -> System.Threading.Tasks.Task<System.Tuple<NRedisStack.Search.HybridSearchResult!, NRedisStack.Search.ProfilingInformation!>!>!
 NRedisStack.RedisStackExtensions
@@ -46,9 +47,11 @@ NRedisStack.RedisStackExtensions.extension<TTarget>(TTarget)
 NRedisStack.RedisStackExtensions.extension<TTarget>(TTarget).Bloom.get -> NRedisStack.RespBloom
 NRedisStack.RedisStackExtensions.extension<TTarget>(TTarget).CountMinSketch.get -> NRedisStack.RespCountMinSketch
 NRedisStack.RedisStackExtensions.extension<TTarget>(TTarget).Cuckoo.get -> NRedisStack.RespCuckoo
+NRedisStack.RedisStackExtensions.extension<TTarget>(TTarget).TopK.get -> NRedisStack.RespTopK
 static NRedisStack.RedisStackExtensions.get_Bloom<TTarget>(TTarget target) -> NRedisStack.RespBloom
 static NRedisStack.RedisStackExtensions.get_CountMinSketch<TTarget>(TTarget target) -> NRedisStack.RespCountMinSketch
 static NRedisStack.RedisStackExtensions.get_Cuckoo<TTarget>(TTarget target) -> NRedisStack.RespCuckoo
+static NRedisStack.RedisStackExtensions.get_TopK<TTarget>(TTarget target) -> NRedisStack.RespTopK
 NRedisStack.RespBloom
 NRedisStack.RespBloom.RespBloom() -> void
 NRedisStack.RespBloom.RespBloom(StackExchange.Redis.RespContext! context) -> void
@@ -58,6 +61,9 @@ NRedisStack.RespCountMinSketch.RespCountMinSketch(StackExchange.Redis.RespContex
 NRedisStack.RespCuckoo
 NRedisStack.RespCuckoo.RespCuckoo() -> void
 NRedisStack.RespCuckoo.RespCuckoo(StackExchange.Redis.RespContext! context) -> void
+NRedisStack.RespTopK
+NRedisStack.RespTopK.RespTopK() -> void
+NRedisStack.RespTopK.RespTopK(StackExchange.Redis.RespContext! context) -> void
 NRedisStack.ScanDumpChunk
 NRedisStack.ScanDumpChunk.Data.get -> byte[]?
 NRedisStack.ScanDumpChunk.IsComplete.get -> bool
@@ -70,3 +76,19 @@ static NRedisStack.Search.Scorer.BM25StdTanh(int? factor = null) -> NRedisStack.
 static NRedisStack.SearchCommandBuilder.ProfileHybrid(string! indexName, NRedisStack.Search.HybridSearchQuery! query, System.Collections.Generic.IReadOnlyDictionary<string!, object!>? parameters = null, bool limited = false) -> NRedisStack.RedisStackCommands.SerializedCommand!
 NRedisStack.SearchCommands.ProfileOnHybrid(string! indexName, NRedisStack.Search.HybridSearchQuery! query, System.Collections.Generic.IReadOnlyDictionary<string!, object!>? parameters = null, bool limited = false) -> System.Tuple<NRedisStack.Search.HybridSearchResult!, NRedisStack.Search.ProfilingInformation!>!
 NRedisStack.SearchCommandsAsync.ProfileOnHybridAsync(string! indexName, NRedisStack.Search.HybridSearchQuery! query, System.Collections.Generic.IReadOnlyDictionary<string!, object!>? parameters = null, bool limited = false) -> System.Threading.Tasks.Task<System.Tuple<NRedisStack.Search.HybridSearchResult!, NRedisStack.Search.ProfilingInformation!>!>!
+NRedisStack.TopK.DataTypes.TopKEntry
+NRedisStack.TopK.DataTypes.TopKEntry.Count.get -> long
+NRedisStack.TopK.DataTypes.TopKEntry.Item.get -> StackExchange.Redis.RedisValue
+override NRedisStack.TopK.DataTypes.TopKEntry.ToString() -> string!
+NRedisStack.TopK.DataTypes.TopKEntry.TopKEntry() -> void
+NRedisStack.TopK.DataTypes.TopKEntry.TopKEntry(StackExchange.Redis.RedisValue item, long count) -> void
+NRedisStack.TopKGroup
+static NRedisStack.TopKGroup.AddAsync(this NRedisStack.RespTopK topK, StackExchange.Redis.RedisKey key, System.ReadOnlySpan<StackExchange.Redis.RedisValue> items, StackExchange.Redis.CommandFlags flags = StackExchange.Redis.CommandFlags.None, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<StackExchange.Redis.ReadOnlyLease<StackExchange.Redis.RedisValue>!>
+static NRedisStack.TopKGroup.CountAsync(this NRedisStack.RespTopK topK, StackExchange.Redis.RedisKey key, System.ReadOnlySpan<StackExchange.Redis.RedisValue> items, StackExchange.Redis.CommandFlags flags = StackExchange.Redis.CommandFlags.None, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<StackExchange.Redis.ReadOnlyLease<long>!>
+static NRedisStack.TopKGroup.IncrByAsync(this NRedisStack.RespTopK topK, StackExchange.Redis.RedisKey key, System.ReadOnlySpan<(StackExchange.Redis.RedisValue Item, long Increment)> increments, StackExchange.Redis.CommandFlags flags = StackExchange.Redis.CommandFlags.None, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<StackExchange.Redis.ReadOnlyLease<StackExchange.Redis.RedisValue>!>
+static NRedisStack.TopKGroup.InfoAsync(this NRedisStack.RespTopK topK, StackExchange.Redis.RedisKey key, StackExchange.Redis.CommandFlags flags = StackExchange.Redis.CommandFlags.None, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<NRedisStack.TopK.DataTypes.TopKInformation!>
+static NRedisStack.TopKGroup.ListAsync(this NRedisStack.RespTopK topK, StackExchange.Redis.RedisKey key, StackExchange.Redis.CommandFlags flags = StackExchange.Redis.CommandFlags.None, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<StackExchange.Redis.ReadOnlyLease<StackExchange.Redis.RedisValue>!>
+static NRedisStack.TopKGroup.ListWithCountAsync(this NRedisStack.RespTopK topK, StackExchange.Redis.RedisKey key, StackExchange.Redis.CommandFlags flags = StackExchange.Redis.CommandFlags.None, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<NRedisStack.TopK.DataTypes.TopKEntry[]!>
+static NRedisStack.TopKGroup.QueryAsync(this NRedisStack.RespTopK topK, StackExchange.Redis.RedisKey key, StackExchange.Redis.RedisValue item, StackExchange.Redis.CommandFlags flags = StackExchange.Redis.CommandFlags.None, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+static NRedisStack.TopKGroup.QueryAsync(this NRedisStack.RespTopK topK, StackExchange.Redis.RedisKey key, System.ReadOnlySpan<StackExchange.Redis.RedisValue> items, StackExchange.Redis.CommandFlags flags = StackExchange.Redis.CommandFlags.None, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<StackExchange.Redis.ReadOnlyLease<bool>!>
+static NRedisStack.TopKGroup.ReserveAsync(this NRedisStack.RespTopK topK, StackExchange.Redis.RedisKey key, long k, long width = 7, long depth = 8, double decay = 0.9, StackExchange.Redis.CommandFlags flags = StackExchange.Redis.CommandFlags.None, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask

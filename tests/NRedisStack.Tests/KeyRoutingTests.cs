@@ -150,6 +150,31 @@ public class KeyRoutingTests(EndpointsFixture endpointsFixture) : AbstractNRedis
         }
     }
 
+    [Theory]
+    [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
+    public async Task TopKRoutesByItsKey(string endpointId)
+    {
+        var db = ClusterDatabase(endpointId);
+        var topK = db.WithKeyPrefix("pfx:").TopK;
+        const CommandFlags flags = CommandFlags.NoRedirect;
+
+        for (int i = 0; i < Spread; i++)
+        {
+            RedisKey key = $"topk{i}";
+            await topK.ReserveAsync(key, 2, flags: flags);
+            using (var evicted = await topK.AddAsync(key, ["a", "b", "a"], flags)) Assert.True(evicted.Span[0].IsNull);
+            using (var evicted = await topK.IncrByAsync(key, [("c", 10)], flags)) Assert.Equal("b", evicted.Span[0]);
+            Assert.True(await topK.QueryAsync(key, "c", flags));
+            using (var found = await topK.QueryAsync(key, ["a", "zz"], flags)) Assert.Equal([true, false], found.ToArray());
+            using (var counts = await topK.CountAsync(key, ["a"], flags)) Assert.Equal(2, counts.Span[0]);
+            using (var list = await topK.ListAsync(key, flags)) Assert.Equal(["c", "a"], list.ToArray().Select(v => (string)v!));
+            var entries = await topK.ListWithCountAsync(key, flags);
+            Assert.Equal(("c", 10L), ((string)entries[0].Item!, entries[0].Count));
+            Assert.Equal(2, (await topK.InfoAsync(key, flags)).K);
+            Assert.True(await db.KeyExistsAsync($"pfx:topk{i}"));
+        }
+    }
+
 #pragma warning disable CS0618 // the obsolete builders must route the same way
     [Theory]
     [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
