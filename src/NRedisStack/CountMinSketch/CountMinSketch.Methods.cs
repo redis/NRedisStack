@@ -78,11 +78,15 @@ public static partial class CountMinSketchCommands
     /// <remarks><seealso href="https://redis.io/commands/cms.initbydim"/></remarks>
     public static ValueTask InitByDimAsync(this RespCountMinSketch cms, RedisKey key, long width, long depth,
         int cellSize = 0, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
+    {
+        var frame = InitByDimFrame(cms.Context, key, width, depth, cellSize);
+        return cms.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+    }
+
+    internal static RespRequestFrame InitByDimFrame(RespContext context, RedisKey key, long width, long depth, int cellSize)
         => cellSize == 0
-            ? cms.Context.SendAsync($"{InitByDim}{key}{width}{depth}",
-                flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken)
-            : cms.Context.SendAsync($"{InitByDim}{key}{width}{depth}{CellSize}{CheckCellSize(cellSize)}",
-                flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+            ? context.Render($"{InitByDim}{key}{width}{depth}")
+            : context.Render($"{InitByDim}{key}{width}{depth}{CellSize}{CheckCellSize(cellSize)}");
 
     /// <summary>
     /// Initializes a Count-Min Sketch to accommodate requested tolerances.
@@ -99,11 +103,15 @@ public static partial class CountMinSketchCommands
     /// <remarks><seealso href="https://redis.io/commands/cms.initbyprob"/></remarks>
     public static ValueTask InitByProbAsync(this RespCountMinSketch cms, RedisKey key, double error, double probability,
         int cellSize = 0, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
+    {
+        var frame = InitByProbFrame(cms.Context, key, error, probability, cellSize);
+        return cms.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+    }
+
+    internal static RespRequestFrame InitByProbFrame(RespContext context, RedisKey key, double error, double probability, int cellSize)
         => cellSize == 0
-            ? cms.Context.SendAsync($"{InitByProb}{key}{error}{probability}",
-                flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken)
-            : cms.Context.SendAsync($"{InitByProb}{key}{error}{probability}{CellSize}{CheckCellSize(cellSize)}",
-                flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+            ? context.Render($"{InitByProb}{key}{error}{probability}")
+            : context.Render($"{InitByProb}{key}{error}{probability}{CellSize}{CheckCellSize(cellSize)}");
 
     private static int CheckCellSize(int cellSize) => cellSize is 1 or 2 or 4 or 8
         ? cellSize
@@ -122,8 +130,14 @@ public static partial class CountMinSketchCommands
     /// <remarks><seealso href="https://redis.io/commands/cms.incrby"/></remarks>
     public static ValueTask<long> IncrByAsync(this RespCountMinSketch cms, RedisKey key, RedisValue item, long increment,
         CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => cms.Context.SendAsync($"{IncrBy}{key}{item}{increment}",
+    {
+        var frame = IncrByFrame(cms.Context, key, item, increment);
+        return cms.Context.SendAsync(ref frame,
             flags.WithRetryCategory(CommandCategories.WriteAccumulating), SingletonInt64Handler.Instance, cancellationToken);
+    }
+
+    internal static RespRequestFrame IncrByFrame(RespContext context, RedisKey key, RedisValue item, long increment)
+        => context.Render($"{IncrBy}{key}{item}{increment}");
 
     /// <summary>
     /// Increases the counts of several items, each by its own increment.
@@ -141,9 +155,16 @@ public static partial class CountMinSketchCommands
     {
         if (increments.IsEmpty) return new(ReadOnlyLease<long>.Empty);
 
+        var frame = IncrByFrame(cms.Context, key, increments);
+        return cms.Context.SendAsync<ReadOnlyLease<long>>(ref frame,
+            flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken: cancellationToken);
+    }
+
+    internal static RespRequestFrame IncrByFrame(RespContext context, RedisKey key, ReadOnlySpan<(RedisValue Item, long Increment)> increments)
+    {
         // a pair hole does not exist for (value, number), so this is the cumulative form: start the
         // command, then append the pairs
-        var cmd = cms.Context.Compose($"{IncrBy}{key}");
+        var cmd = context.Compose($"{IncrBy}{key}");
         try
         {
             foreach (var (item, increment) in increments)
@@ -158,8 +179,7 @@ public static partial class CountMinSketchCommands
             throw;
         }
 
-        return cms.Context.SendAsync<ReadOnlyLease<long>>(ref cmd,
-            flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken: cancellationToken);
+        return cmd.Complete();
     }
 
     /// <summary>
@@ -174,10 +194,16 @@ public static partial class CountMinSketchCommands
     /// <remarks><seealso href="https://redis.io/commands/cms.query"/></remarks>
     public static ValueTask<ReadOnlyLease<long>> QueryAsync(this RespCountMinSketch cms, RedisKey key, ReadOnlySpan<RedisValue> items,
         CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => items.IsEmpty
-            ? new(ReadOnlyLease<long>.Empty)
-            : cms.Context.SendAsync<ReadOnlyLease<long>>($"{Query}{key}{items}",
-                flags.WithRetryCategory(CommandCategories.ReadOnly), cancellationToken: cancellationToken);
+    {
+        if (items.IsEmpty) return new(ReadOnlyLease<long>.Empty);
+
+        var frame = QueryFrame(cms.Context, key, items);
+        return cms.Context.SendAsync<ReadOnlyLease<long>>(ref frame,
+            flags.WithRetryCategory(CommandCategories.ReadOnly), cancellationToken: cancellationToken);
+    }
+
+    internal static RespRequestFrame QueryFrame(RespContext context, RedisKey key, ReadOnlySpan<RedisValue> items)
+        => context.Render($"{Query}{key}{items}");
 
     /// <summary>
     /// Merges several sketches into one sketch.
@@ -197,13 +223,20 @@ public static partial class CountMinSketchCommands
     public static ValueTask MergeAsync(this RespCountMinSketch cms, RedisKey destination, ReadOnlySpan<RedisKey> sources,
         ReadOnlySpan<long> weights = default, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
+        var frame = MergeFrame(cms.Context, destination, sources, weights);
+        return cms.Context.SendVoidAsync(ref frame,
+            flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+    }
+
+    internal static RespRequestFrame MergeFrame(RespContext context, RedisKey destination, ReadOnlySpan<RedisKey> sources, ReadOnlySpan<long> weights)
+    {
         if (sources.IsEmpty) throw new ArgumentException("At least one source sketch is required.", nameof(sources));
         if (!weights.IsEmpty && weights.Length != sources.Length)
             throw new ArgumentException("When specified, there must be one weight per source.", nameof(weights));
 
         // the fixed part as one interpolation - the keys hole handles the whole span - then the optional
         // WEIGHTS tail appended; the fragment writes nothing when there are no weights
-        var cmd = cms.Context.Compose($"{Merge}{destination}{sources.Length}{sources}{Weights.When(!weights.IsEmpty)}");
+        var cmd = context.Compose($"{Merge}{destination}{sources.Length}{sources}{Weights.When(!weights.IsEmpty)}");
         try
         {
             foreach (var weight in weights)
@@ -217,8 +250,7 @@ public static partial class CountMinSketchCommands
             throw;
         }
 
-        return cms.Context.SendAsync(ref cmd,
-            flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+        return cmd.Complete();
     }
 
     /// <summary>
@@ -231,8 +263,14 @@ public static partial class CountMinSketchCommands
     /// <remarks><seealso href="https://redis.io/commands/cms.info"/></remarks>
     public static ValueTask<CmsInformation> InfoAsync(this RespCountMinSketch cms, RedisKey key,
         CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => cms.Context.SendAsync($"{Info}{key}",
+    {
+        var frame = InfoFrame(cms.Context, key);
+        return cms.Context.SendAsync(ref frame,
             flags.WithRetryCategory(CommandCategories.ReadOnly), CmsInformationHandler.Instance, cancellationToken);
+    }
+
+    internal static RespRequestFrame InfoFrame(RespContext context, RedisKey key)
+        => context.Render($"{Info}{key}");
 
     /// <summary>Reads a one-element integer array as the integer: <c>CMS.INCRBY</c> with a single item.</summary>
     private sealed class SingletonInt64Handler : IRespHandler<long>

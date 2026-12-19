@@ -1,15 +1,23 @@
-using NRedisStack.CountMinSketch.Literals;
 using NRedisStack.RedisStackCommands;
 using StackExchange.Redis;
+using static NRedisStack.CountMinSketchCommands;
 
 namespace NRedisStack;
 
+/// <summary>
+/// The Count-Min Sketch commands as <see cref="SerializedCommand"/> values.
+/// </summary>
+/// <remarks>
+/// Superseded by the <c>db.CountMinSketch</c> command group. Each builder renders the group's own request and
+/// reads it back (see <see cref="LegacyCommand"/>), so what it describes is exactly what the group sends.
+/// </remarks>
 [Obsolete("The command builders are superseded by the command groups (db.CountMinSketch); they will be removed in a future version.")]
 public static class CmsCommandBuilder
 {
     public static SerializedCommand IncrBy(RedisKey key, RedisValue item, long increment)
     {
-        return new(CommandCategories.WriteAccumulating, CMS.INCRBY, key, item, increment);
+        var frame = IncrByFrame(LegacyCommand.Context, key, item, increment);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand IncrBy(RedisKey key, Tuple<RedisValue, long>[] itemIncrements)
@@ -17,55 +25,38 @@ public static class CmsCommandBuilder
         if (itemIncrements.Length < 1)
             throw new ArgumentOutOfRangeException(nameof(itemIncrements));
 
-        List<object> args = [key];
-        foreach (var pair in itemIncrements)
-        {
-            args.Add(pair.Item1);
-            args.Add(pair.Item2);
-        }
-
-        return new(CommandCategories.WriteAccumulating, CMS.INCRBY, args);
+        var frame = IncrByFrame(LegacyCommand.Context, key, CmsCommandsAsync.ToPairs(itemIncrements));
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand Info(RedisKey key)
     {
-        var info = new SerializedCommand(CommandCategories.ReadOnly, CMS.INFO, key);
-        return info;
+        var frame = InfoFrame(LegacyCommand.Context, key);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand InitByDim(RedisKey key, long width, long depth)
     {
-        return new(CommandCategories.WriteAccumulating, CMS.INITBYDIM, key, width, depth);
+        var frame = InitByDimFrame(LegacyCommand.Context, key, width, depth, 0);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand InitByDim(RedisKey key, long width, long depth, int cellSize)
     {
-        List<object> args = [key, width, depth];
-        AddCellSize(args, cellSize);
-
-        return new(CommandCategories.WriteAccumulating, CMS.INITBYDIM, args);
+        var frame = InitByDimFrame(LegacyCommand.Context, key, width, depth, CmsCommandsAsync.LegacyCellSize(cellSize));
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand InitByProb(RedisKey key, double error, double probability)
     {
-        return new(CommandCategories.WriteAccumulating, CMS.INITBYPROB, key, error, probability);
+        var frame = InitByProbFrame(LegacyCommand.Context, key, error, probability, 0);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand InitByProb(RedisKey key, double error, double probability, int cellSize)
     {
-        List<object> args = [key, error, probability];
-        AddCellSize(args, cellSize);
-
-        return new(CommandCategories.WriteAccumulating, CMS.INITBYPROB, args);
-    }
-
-    private static void AddCellSize(List<object> args, int cellSize)
-    {
-        if (cellSize is not (1 or 2 or 4 or 8))
-            throw new ArgumentOutOfRangeException(nameof(cellSize), cellSize, "Cell size must be 1, 2, 4, or 8.");
-
-        args.Add(CmsArgs.CELL_SIZE);
-        args.Add(cellSize);
+        var frame = InitByProbFrame(LegacyCommand.Context, key, error, probability, CmsCommandsAsync.LegacyCellSize(cellSize));
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand Merge(RedisValue destination, long numKeys, RedisValue[] source,
@@ -74,17 +65,9 @@ public static class CmsCommandBuilder
         if (source.Length < 1)
             throw new ArgumentOutOfRangeException(nameof(source));
 
-        List<object> args = [destination, numKeys];
-
-        foreach (var s in source) args.Add(s);
-
-        if (weight != null && weight.Length >= 1)
-        {
-            args.Add(CmsArgs.WEIGHTS);
-            foreach (var w in weight) args.Add(w);
-        }
-
-        return new(CommandCategories.WriteAccumulating, CMS.MERGE, args);
+        var frame = MergeFrame(LegacyCommand.Context, CmsCommandsAsync.ToKey(destination),
+            CmsCommandsAsync.ToKeys(source, numKeys), weight ?? default(ReadOnlySpan<long>));
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand Query(RedisKey key, params RedisValue[] items)
@@ -92,9 +75,7 @@ public static class CmsCommandBuilder
         if (items.Length < 1)
             throw new ArgumentOutOfRangeException(nameof(items));
 
-        List<object> args = [key];
-        foreach (var item in items) args.Add(item);
-
-        return new(CommandCategories.ReadOnly, CMS.QUERY, args);
+        var frame = QueryFrame(LegacyCommand.Context, key, items);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 }
