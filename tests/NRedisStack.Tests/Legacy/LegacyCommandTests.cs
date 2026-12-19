@@ -68,7 +68,7 @@ public class LegacyCommandTests(EndpointsFixture endpointsFixture) : AbstractNRe
     public void TheBuilderDescribesWhatTheGroupSends()
     {
         // the group's frame, read by the test harness, is the builder's command plus its arguments
-        using var frame = CountMinSketchCommands.MergeFrame(new RespContext(), "dest", ["s1", "s2"], [3, 4]);
+        using var frame = CountMinSketchGroup.MergeFrame(new RespContext(), "dest", ["s1", "s2"], [3, 4]);
         var sent = (string[]?)new TestHarness().Read(frame.Span);
 
         var built = CmsCommandBuilder.Merge("dest", 2, ["s1", "s2"], [3, 4]);

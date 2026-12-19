@@ -31,7 +31,7 @@ namespace NRedisStack;
 /// round trip.
 /// </para>
 /// </remarks>
-public static partial class CountMinSketchCommands
+public static partial class CountMinSketchGroup
 {
     // the command names, declared once: the generator shipped in the StackExchange.Redis package supplies the
     // bodies and checks the names at build time. A name the client does not know (all of these) is framed once

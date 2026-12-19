@@ -1,6 +1,6 @@
 using NRedisStack.RedisStackCommands;
 using StackExchange.Redis;
-using static NRedisStack.CountMinSketchCommands;
+using static NRedisStack.CountMinSketchGroup;
 
 namespace NRedisStack;
 

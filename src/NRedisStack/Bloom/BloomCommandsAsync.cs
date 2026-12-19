@@ -1,81 +1,86 @@
 using NRedisStack.Bloom.DataTypes;
 using StackExchange.Redis;
+using static NRedisStack.RedisStackCommands.LegacyResults;
 
 namespace NRedisStack;
 
+/// <summary>
+/// The original Bloom filter surface, served from the <see cref="RespBloom"/> group.
+/// </summary>
+/// <remarks>
+/// Every method here is a thin proxy: <c>db.Bloom.XxxAsync(...)</c> plus whatever adaptation the old signature
+/// needs. New code should use the group, whose <see cref="ValueTask"/> methods take a flags argument and a
+/// cancellation token. <c>db.AsTask(...)</c> returns the task <see cref="IDatabaseAsync"/>'s own methods would.
+/// </remarks>
 public class BloomCommandsAsync : IBloomCommandsAsync
 {
     private readonly IDatabaseAsync _db;
+    private readonly RespBloom _group;
 
     public BloomCommandsAsync(IDatabaseAsync db)
     {
         _db = db;
+        _group = db.Bloom;
     }
 
-    /// <inheritdoc/>
-    public async Task<bool> AddAsync(RedisKey key, RedisValue item)
+    private RespBloom Group
     {
-        return (await _db.ExecuteAsync(BloomCommandBuilder.Add(key, item))).ToString() == "1";
-    }
-
-
-    /// <inheritdoc/>
-    public async Task<long> CardAsync(RedisKey key)
-    {
-        return (await _db.ExecuteAsync(BloomCommandBuilder.Card(key))).ToLong();
+        get
+        {
+            _db.SetLibraryInfoOnce();
+            return _group;
+        }
     }
 
     /// <inheritdoc/>
-    public async Task<bool> ExistsAsync(RedisKey key, RedisValue item)
-    {
-        return (await _db.ExecuteAsync(BloomCommandBuilder.Exists(key, item))).ToString() == "1";
-    }
+    public Task<bool> AddAsync(RedisKey key, RedisValue item)
+        => _db.AsTask(Group.AddAsync(key, item));
 
     /// <inheritdoc/>
-    public async Task<BloomInformation> InfoAsync(RedisKey key)
-    {
-        var info = (await _db.ExecuteAsync(BloomCommandBuilder.Info(key)));
-        return info.ToBloomInfo();
-    }
+    public Task<long> CardAsync(RedisKey key)
+        => _db.AsTask(Group.CardAsync(key));
 
     /// <inheritdoc/>
-    public async Task<bool[]> InsertAsync(RedisKey key, RedisValue[] items, int? capacity = null,
+    public Task<bool> ExistsAsync(RedisKey key, RedisValue item)
+        => _db.AsTask(Group.ExistsAsync(key, item));
+
+    /// <inheritdoc/>
+    public Task<BloomInformation> InfoAsync(RedisKey key)
+        => _db.AsTask(Group.InfoAsync(key));
+
+    /// <inheritdoc/>
+    public Task<bool[]> InsertAsync(RedisKey key, RedisValue[] items, int? capacity = null,
         double? error = null, int? expansion = null,
         bool nocreate = false, bool nonscaling = false)
-    {
-        return (await _db.ExecuteAsync(BloomCommandBuilder.Insert(key, items, capacity, error, expansion, nocreate,
-            nonscaling))).ToBooleanArray();
-    }
+        => _db.AsTask(ToArrayAsync(Group.InsertAsync(key, NotEmpty(items), capacity, error, expansion, nocreate, nonscaling)));
 
     /// <inheritdoc/>
-    public async Task<bool> LoadChunkAsync(RedisKey key, long iterator, Byte[] data)
-    {
-        return (await _db.ExecuteAsync(BloomCommandBuilder.LoadChunk(key, iterator, data))).OKtoBoolean();
-    }
+    public Task<bool> LoadChunkAsync(RedisKey key, long iterator, Byte[] data)
+        => _db.AsTask(TrueAsync(Group.LoadChunkAsync(key, iterator, data)));
 
     /// <inheritdoc/>
-    public async Task<bool[]> MAddAsync(RedisKey key, params RedisValue[] items)
-    {
-        return (await _db.ExecuteAsync(BloomCommandBuilder.MAdd(key, items))).ToBooleanArray();
-    }
+    public Task<bool[]> MAddAsync(RedisKey key, params RedisValue[] items)
+        => _db.AsTask(ToArrayAsync(Group.MAddAsync(key, NotEmpty(items))));
 
     /// <inheritdoc/>
-    public async Task<bool[]> MExistsAsync(RedisKey key, RedisValue[] items)
-    {
-        return (await _db.ExecuteAsync(BloomCommandBuilder.MExists(key, items))).ToBooleanArray();
-    }
+    public Task<bool[]> MExistsAsync(RedisKey key, RedisValue[] items)
+        => _db.AsTask(ToArrayAsync(Group.MExistsAsync(key, NotEmpty(items))));
 
     /// <inheritdoc/>
-    public async Task<bool> ReserveAsync(RedisKey key, double errorRate, long capacity,
+    public Task<bool> ReserveAsync(RedisKey key, double errorRate, long capacity,
         int? expansion = null, bool nonscaling = false)
-    {
-        return (await _db.ExecuteAsync(BloomCommandBuilder.Reserve(key, errorRate, capacity, expansion, nonscaling)))
-            .OKtoBoolean();
-    }
+        => _db.AsTask(TrueAsync(Group.ReserveAsync(key, errorRate, capacity, expansion, nonscaling)));
 
     /// <inheritdoc/>
-    public async Task<Tuple<long, Byte[]>> ScanDumpAsync(RedisKey key, long iterator)
-    {
-        return (await _db.ExecuteAsync(BloomCommandBuilder.ScanDump(key, iterator))).ToScanDumpTuple();
-    }
+    public Task<Tuple<long, Byte[]>> ScanDumpAsync(RedisKey key, long iterator)
+        => _db.AsTask(ToTupleAsync(Group.ScanDumpAsync(key, iterator)));
+
+    // the old surface rejected an empty item list rather than skipping the round trip
+    internal static RedisValue[] NotEmpty(RedisValue[] items, string paramName = "items")
+        => items.Length < 1 ? throw new ArgumentOutOfRangeException(paramName) : items;
+
+    internal static Tuple<long, byte[]> ToTuple(ScanDumpChunk chunk) => new(chunk.Iterator, chunk.Data!);
+
+    internal static async ValueTask<Tuple<long, byte[]>> ToTupleAsync(ValueTask<ScanDumpChunk> pending)
+        => ToTuple(await pending.ConfigureAwait(false));
 }

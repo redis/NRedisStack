@@ -5,6 +5,9 @@ using NRedisStack.Search;
 using StackExchange.Redis;
 using Xunit;
 
+// the builders are obsolete, superseded by the command groups; their categories still need pinning while they ship
+#pragma warning disable CS0618
+
 namespace NRedisStack.Tests;
 
 /// <summary>
@@ -66,9 +69,7 @@ public class CommandCategoryTests
     [Fact]
     public void UncategorizedCommandsReportNone()
     {
-#pragma warning disable CS0618 // exercising the obsolete, uncategorized ctor is the point
         var command = new SerializedCommand("FT.SEARCH", "idx", "*");
-#pragma warning restore CS0618
         Assert.Equal(CommandFlags.None, command.CommandCategory);
     }
 

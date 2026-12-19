@@ -24,4 +24,8 @@ public static class RedisStackGroups
     /// <summary>The Count-Min Sketch commands.</summary>
     public static RespCountMinSketch CountMinSketch<TTarget>(this TTarget target) where TTarget : IRespKeyspaceTarget
         => new((RespContext)target.Context);
+
+    /// <summary>The Bloom filter commands.</summary>
+    public static RespBloom Bloom<TTarget>(this TTarget target) where TTarget : IRespKeyspaceTarget
+        => new((RespContext)target.Context);
 }

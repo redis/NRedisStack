@@ -85,6 +85,37 @@ public class KeyRoutingTests(EndpointsFixture endpointsFixture) : AbstractNRedis
         Assert.DoesNotContain("MOVED", ex.Message);
     }
 
+    [Theory]
+    [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]
+    public async Task BloomRoutesByItsKey(string endpointId)
+    {
+        var db = ClusterDatabase(endpointId);
+        var bf = db.WithKeyPrefix("pfx:").Bloom;
+        const CommandFlags flags = CommandFlags.NoRedirect;
+
+        for (int i = 0; i < Spread; i++)
+        {
+            RedisKey key = $"bf{i}", copy = $"bf{i}copy";
+            await bf.ReserveAsync(key, 0.01, 100, flags: flags);
+            Assert.True(await bf.AddAsync(key, "a", flags));
+            using (var added = await bf.MAddAsync(key, ["b", "c"], flags)) Assert.Equal([true, true], added.ToArray());
+            using (var inserted = await bf.InsertAsync(key, ["d"], flags: flags)) Assert.True(inserted.Span[0]);
+            Assert.True(await bf.ExistsAsync(key, "a", flags));
+            using (var exists = await bf.MExistsAsync(key, ["b", "z"], flags)) Assert.True(exists.Span[0]);
+            Assert.Equal(4, await bf.CardAsync(key, flags));
+            Assert.Equal(4, (await bf.InfoAsync(key, flags)).NumberOfItemsInserted);
+
+            var chunk = await bf.ScanDumpAsync(key, 0, flags);
+            while (!chunk.IsComplete)
+            {
+                await bf.LoadChunkAsync(copy, chunk.Iterator, chunk.Data, flags);
+                chunk = await bf.ScanDumpAsync(key, chunk.Iterator, flags);
+            }
+            Assert.True(await bf.ExistsAsync(copy, "d", flags));
+            Assert.True(await db.KeyExistsAsync($"pfx:bf{i}copy"));
+        }
+    }
+
 #pragma warning disable CS0618 // the obsolete builders must route the same way
     [Theory]
     [MemberData(nameof(EndpointsFixture.Env.AllEnvironments), MemberType = typeof(EndpointsFixture.Env))]

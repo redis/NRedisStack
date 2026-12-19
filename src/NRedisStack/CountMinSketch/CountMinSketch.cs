@@ -7,7 +7,7 @@ namespace NRedisStack;
 /// </summary>
 /// <remarks>
 /// A context plus a name, and nothing else; the commands are extension methods on this type (see
-/// <see cref="CountMinSketchCommands"/>), so the surface can grow without touching the struct.
+/// <see cref="CountMinSketchGroup"/>), so the surface can grow without touching the struct.
 /// </remarks>
 public readonly struct RespCountMinSketch
 {
