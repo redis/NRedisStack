@@ -33,7 +33,7 @@ public static partial class TDigestGroup
     }
 
     [AsciiHash]
-    private static partial bool TryParse(ReadOnlySpan<byte> value, out TDigestInfoField field);
+    private static partial bool TryParse(scoped ReadOnlySpan<byte> value, out TDigestInfoField field);
 
     [Resp("TDIGEST.ADD")]
     private static partial RespCommand Add { get; }
@@ -96,7 +96,7 @@ public static partial class TDigestGroup
         CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = AddFrame(tdigest.Context, key, values);
-        return tdigest.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+        return tdigest.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
     }
 
     internal static RespRequestFrame AddFrame(RespContext context, RedisKey key, ReadOnlySpan<double> values)
@@ -116,7 +116,7 @@ public static partial class TDigestGroup
         CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = CdfFrame(tdigest.Context, key, values);
-        return tdigest.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.ReadOnly), DoublesHandler.Instance, cancellationToken);
+        return tdigest.Context.SendAsync<double[]>(ref frame, flags.WithRetryCategory(CommandCategories.ReadOnly), cancellationToken: cancellationToken);
     }
 
     internal static RespRequestFrame CdfFrame(RespContext context, RedisKey key, ReadOnlySpan<double> values)
@@ -135,7 +135,7 @@ public static partial class TDigestGroup
         CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = CreateFrame(tdigest.Context, key, compression);
-        return tdigest.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+        return tdigest.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
     }
 
     internal static RespRequestFrame CreateFrame(RespContext context, RedisKey key, long? compression)
@@ -195,7 +195,7 @@ public static partial class TDigestGroup
         CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = MergeFrame(tdigest.Context, destination, sources, compression, @override);
-        return tdigest.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+        return tdigest.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
     }
 
     internal static RespRequestFrame MergeFrame(RespContext context, RedisKey destination, ReadOnlySpan<RedisKey> sources,
@@ -239,7 +239,7 @@ public static partial class TDigestGroup
     {
         if (quantiles.IsEmpty) return new([]);
         var frame = QuantileFrame(tdigest.Context, key, quantiles);
-        return tdigest.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.ReadOnly), DoublesHandler.Instance, cancellationToken);
+        return tdigest.Context.SendAsync<double[]>(ref frame, flags.WithRetryCategory(CommandCategories.ReadOnly), cancellationToken: cancellationToken);
     }
 
     internal static RespRequestFrame QuantileFrame(RespContext context, RedisKey key, ReadOnlySpan<double> quantiles)
@@ -306,7 +306,7 @@ public static partial class TDigestGroup
     {
         if (ranks.IsEmpty) return new([]);
         var frame = ByRankFrame(tdigest.Context, key, ranks);
-        return tdigest.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.ReadOnly), DoublesHandler.Instance, cancellationToken);
+        return tdigest.Context.SendAsync<double[]>(ref frame, flags.WithRetryCategory(CommandCategories.ReadOnly), cancellationToken: cancellationToken);
     }
 
     internal static RespRequestFrame ByRankFrame(RespContext context, RedisKey key, ReadOnlySpan<long> ranks)
@@ -327,7 +327,7 @@ public static partial class TDigestGroup
     {
         if (ranks.IsEmpty) return new([]);
         var frame = ByRevRankFrame(tdigest.Context, key, ranks);
-        return tdigest.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.ReadOnly), DoublesHandler.Instance, cancellationToken);
+        return tdigest.Context.SendAsync<double[]>(ref frame, flags.WithRetryCategory(CommandCategories.ReadOnly), cancellationToken: cancellationToken);
     }
 
     internal static RespRequestFrame ByRevRankFrame(RespContext context, RedisKey key, ReadOnlySpan<long> ranks)
@@ -345,7 +345,7 @@ public static partial class TDigestGroup
         CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = ResetFrame(tdigest.Context, key);
-        return tdigest.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteLastWins), cancellationToken);
+        return tdigest.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteLastWins), cancellationToken);
     }
 
     internal static RespRequestFrame ResetFrame(RespContext context, RedisKey key)
@@ -407,23 +407,6 @@ public static partial class TDigestGroup
         }
 
         return cmd.Complete();
-    }
-
-    /// <summary>Reads an array of doubles, including <c>nan</c> and <c>inf</c>.</summary>
-    private sealed class DoublesHandler : IRespHandler<double[]>
-    {
-        public static readonly DoublesHandler Instance = new();
-
-        public double[] Parse(ref RespReader reader)
-        {
-            var result = new double[reader.AggregateLength()];
-            var iter = reader.AggregateChildren();
-            for (int i = 0; i < result.Length && iter.MoveNext(); i++)
-            {
-                result[i] = iter.Value.ReadDouble();
-            }
-            return result;
-        }
     }
 
     /// <summary>Reads the <c>TDIGEST.INFO</c> reply: label/value pairs, as an array (RESP2) or a map (RESP3).</summary>

@@ -32,7 +32,7 @@ public static partial class CuckooGroup
     }
 
     [AsciiHash]
-    private static partial bool TryParse(ReadOnlySpan<byte> value, out CuckooInfoField field);
+    private static partial bool TryParse(scoped ReadOnlySpan<byte> value, out CuckooInfoField field);
 
     [Resp("CF.ADD")]
     private static partial RespCommand Add { get; }
@@ -273,7 +273,7 @@ public static partial class CuckooGroup
         CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = LoadChunkFrame(cf.Context, key, iterator, data);
-        return cf.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+        return cf.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
     }
 
     internal static RespRequestFrame LoadChunkFrame(RespContext context, RedisKey key, long iterator, ReadOnlySpan<byte> data)
@@ -317,7 +317,7 @@ public static partial class CuckooGroup
         CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = ReserveFrame(cf.Context, key, capacity, bucketSize, maxIterations, expansion);
-        return cf.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+        return cf.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
     }
 
     internal static RespRequestFrame ReserveFrame(RespContext context, RedisKey key, long capacity,

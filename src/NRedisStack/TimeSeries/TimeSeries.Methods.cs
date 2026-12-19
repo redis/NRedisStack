@@ -187,7 +187,7 @@ public static partial class TimeSeriesGroup
         CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = CreateFrame(timeSeries.Context, key, new(retentionTime, uncompressed, chunkSizeBytes, duplicatePolicy, ignoreMaxTimeDiff, ignoreMaxValDiff), labels, writeEmptyLabels: false);
-        return timeSeries.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+        return timeSeries.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
     }
 
     internal static RespRequestFrame CreateFrame(RespContext context, RedisKey key, in WriteOptions options,
@@ -229,7 +229,7 @@ public static partial class TimeSeriesGroup
         CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = AlterFrame(timeSeries.Context, key, new(retentionTime, null, chunkSizeBytes, duplicatePolicy, ignoreMaxTimeDiff, ignoreMaxValDiff), labels, writeEmptyLabels: labels is not null);
-        return timeSeries.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteLastWins), cancellationToken);
+        return timeSeries.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteLastWins), cancellationToken);
     }
 
     internal static RespRequestFrame AlterFrame(RespContext context, RedisKey key, in WriteOptions options,
@@ -469,7 +469,7 @@ public static partial class TimeSeriesGroup
         long? alignTimestamp = null, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = CreateRuleFrame(timeSeries.Context, sourceKey, rule, alignTimestamp);
-        return timeSeries.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+        return timeSeries.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
     }
 
     internal static RespRequestFrame CreateRuleFrame(RespContext context, RedisKey sourceKey, TimeSeriesRule rule, long? alignTimestamp)
@@ -488,7 +488,7 @@ public static partial class TimeSeriesGroup
         CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = DeleteRuleFrame(timeSeries.Context, sourceKey, destKey);
-        return timeSeries.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+        return timeSeries.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
     }
 
     internal static RespRequestFrame DeleteRuleFrame(RespContext context, RedisKey sourceKey, RedisKey destKey)

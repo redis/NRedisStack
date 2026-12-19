@@ -29,7 +29,7 @@ public static partial class BloomGroup
     }
 
     [AsciiHash]
-    private static partial bool TryParse(ReadOnlySpan<byte> value, out BloomInfoField field);
+    private static partial bool TryParse(scoped ReadOnlySpan<byte> value, out BloomInfoField field);
 
     [Resp("BF.ADD")]
     private static partial RespCommand Add { get; }
@@ -198,7 +198,7 @@ public static partial class BloomGroup
         CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = LoadChunkFrame(bf.Context, key, iterator, data);
-        return bf.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+        return bf.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
     }
 
     internal static RespRequestFrame LoadChunkFrame(RespContext context, RedisKey key, long iterator, ReadOnlySpan<byte> data)
@@ -263,7 +263,7 @@ public static partial class BloomGroup
         CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = ReserveFrame(bf.Context, key, errorRate, capacity, expansion, nonScaling);
-        return bf.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+        return bf.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
     }
 
     internal static RespRequestFrame ReserveFrame(RespContext context, RedisKey key, double errorRate, long capacity,

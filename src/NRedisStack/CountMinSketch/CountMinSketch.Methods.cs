@@ -45,7 +45,7 @@ public static partial class CountMinSketchGroup
     }
 
     [AsciiHash]
-    private static partial bool TryParse(ReadOnlySpan<byte> value, out CmsInfoField field);
+    private static partial bool TryParse(scoped ReadOnlySpan<byte> value, out CmsInfoField field);
 
     // the command names, declared once: the generator shipped in the StackExchange.Redis package supplies the
     // bodies and checks the names at build time. A name the client does not know (all of these) is framed once
@@ -94,7 +94,7 @@ public static partial class CountMinSketchGroup
         int cellSize = 0, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = InitByDimFrame(cms.Context, key, width, depth, cellSize);
-        return cms.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+        return cms.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
     }
 
     internal static RespRequestFrame InitByDimFrame(RespContext context, RedisKey key, long width, long depth, int cellSize)
@@ -119,7 +119,7 @@ public static partial class CountMinSketchGroup
         int cellSize = 0, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = InitByProbFrame(cms.Context, key, error, probability, cellSize);
-        return cms.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+        return cms.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
     }
 
     internal static RespRequestFrame InitByProbFrame(RespContext context, RedisKey key, double error, double probability, int cellSize)
@@ -238,7 +238,7 @@ public static partial class CountMinSketchGroup
         ReadOnlySpan<long> weights = default, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = MergeFrame(cms.Context, destination, sources, weights);
-        return cms.Context.SendVoidAsync(ref frame,
+        return cms.Context.SendAsync(ref frame,
             flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
     }
 

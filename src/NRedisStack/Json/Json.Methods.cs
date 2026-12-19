@@ -430,7 +430,7 @@ public static partial class JsonGroup
         CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = MergeFrame(json.Context, key, path, value);
-        return json.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteLastWins), cancellationToken);
+        return json.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteLastWins), cancellationToken);
     }
 
     internal static RespRequestFrame MergeFrame(RespContext context, RedisKey key, string path, RedisValue value)
@@ -469,7 +469,7 @@ public static partial class JsonGroup
         CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = MSetFrame(json.Context, values);
-        return json.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteLastWins), cancellationToken);
+        return json.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteLastWins), cancellationToken);
     }
 
     internal static RespRequestFrame MSetFrame(RespContext context, ReadOnlySpan<KeyPathValue> values)
@@ -555,8 +555,23 @@ public static partial class JsonGroup
     internal static RespRequestFrame ObjLenFrame(RespContext context, RedisKey key, string? path)
         => path is null ? context.Render($"{ObjLenCommand}{key}") : context.Render($"{ObjLenCommand}{key}{path}");
 
-    // JSON.RESP has no group method: its reply is the document as nested RESP, which only the obsolete builder
-    // (read back as a RedisResult) exposes
+    /// <summary>
+    /// Returns the value at a path in RESP form: objects as arrays led by <c>{</c>, arrays led by <c>[</c>.
+    /// </summary>
+    /// <param name="json">The command group.</param>
+    /// <param name="key">The key holding the document.</param>
+    /// <param name="path">The JSONPath to act on; the root when <see langword="null"/>.</param>
+    /// <param name="flags">The flags to use for this operation.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The value as a <see cref="RedisResult"/> tree; its shape is the document's, so it is not known in advance.</returns>
+    /// <remarks><seealso href="https://redis.io/commands/json.resp"/></remarks>
+    public static ValueTask<RedisResult> RespAsync(this RespJson json, RedisKey key, string? path = null,
+        CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
+    {
+        var frame = RespFrame(json.Context, key, path);
+        return json.Context.SendAsync<RedisResult>(ref frame, flags.WithRetryCategory(CommandCategories.ReadOnly), cancellationToken: cancellationToken);
+    }
+
     internal static RespRequestFrame RespFrame(RespContext context, RedisKey key, string? path)
         => path is null ? context.Render($"{RespCommand}{key}") : context.Render($"{RespCommand}{key}{path}");
 

@@ -36,12 +36,7 @@ public class JsonCommands : JsonCommandsAsync, IJsonCommands
 
     /// <inheritdoc/>
     public RedisResult[] Resp(RedisKey key, string? path = null)
-    {
-        // no group method: the reply is the document as nested RESP, which only a RedisResult can carry
-        var frame = JsonGroup.RespFrame(LegacyCommand.Context, key, string.IsNullOrEmpty(path) ? null : path);
-        var result = _db.Execute(LegacyCommand.From(CommandCategories.ReadOnly, ref frame));
-        return result.IsNull ? [] : (RedisResult[])result!;
-    }
+        => Map(Group.RespAsync(key, string.IsNullOrEmpty(path) ? null : path), JsonCommandsAsync.AsArray);
 
     /// <inheritdoc/>
     [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]

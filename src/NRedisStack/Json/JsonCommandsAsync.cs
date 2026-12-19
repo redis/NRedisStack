@@ -109,13 +109,10 @@ public class JsonCommandsAsync : IJsonCommandsAsync
         => _db.AsTask(Group.ObjLenAsync(key, path));
 
     /// <inheritdoc/>
-    public async Task<RedisResult[]> RespAsync(RedisKey key, string? path = null)
-    {
-        // no group method: the reply is the document as nested RESP, which only a RedisResult can carry
-        var frame = JsonGroup.RespFrame(LegacyCommand.Context, key, string.IsNullOrEmpty(path) ? null : path);
-        var result = await _db.ExecuteAsync(LegacyCommand.From(CommandCategories.ReadOnly, ref frame));
-        return result.IsNull ? [] : (RedisResult[])result!;
-    }
+    public Task<RedisResult[]> RespAsync(RedisKey key, string? path = null)
+        => _db.AsTask(MapAsync(Group.RespAsync(key, string.IsNullOrEmpty(path) ? null : path), AsArray));
+
+    internal static RedisResult[] AsArray(RedisResult result) => result.IsNull ? [] : (RedisResult[])result!;
 
     /// <inheritdoc/>
     [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]

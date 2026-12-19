@@ -144,20 +144,20 @@ public static partial class TimeSeriesGroup
     }
 
     [AsciiHash]
-    private static partial bool TryParse(ReadOnlySpan<byte> value, out InfoField field);
+    private static partial bool TryParse(scoped ReadOnlySpan<byte> value, out InfoField field);
 
     [AsciiHash]
-    private static partial bool TryParse(ReadOnlySpan<byte> value, out ChunkField field);
+    private static partial bool TryParse(scoped ReadOnlySpan<byte> value, out ChunkField field);
 
     [AsciiHash]
-    private static partial bool TryParse(ReadOnlySpan<byte> value, out RangeMetadataField field);
+    private static partial bool TryParse(scoped ReadOnlySpan<byte> value, out RangeMetadataField field);
 
     // the server reports these in its own casing (RESP3 policies are lower case), so they match either way
     [AsciiHash(CaseSensitive = false)]
-    private static partial bool TryParse(ReadOnlySpan<byte> value, out TsDuplicatePolicy policy);
+    private static partial bool TryParse(scoped ReadOnlySpan<byte> value, out TsDuplicatePolicy policy);
 
     [AsciiHash(CaseSensitive = false)]
-    private static partial bool TryParse(ReadOnlySpan<byte> value, out TsAggregation aggregation);
+    private static partial bool TryParse(scoped ReadOnlySpan<byte> value, out TsAggregation aggregation);
 
     #endregion
 }

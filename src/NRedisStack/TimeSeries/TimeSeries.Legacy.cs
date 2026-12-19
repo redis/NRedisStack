@@ -62,13 +62,13 @@ public static partial class TimeSeriesGroup
     internal static ValueTask CreateAsync(this RespTimeSeries timeSeries, RedisKey key, TsCreateParams parameters)
     {
         var frame = CreateFrame(timeSeries.Context, key, parameters.Options, parameters.Labels, writeEmptyLabels: false);
-        return timeSeries.Context.SendVoidAsync(ref frame, CommandFlags.None.WithRetryCategory(CommandCategories.WriteAccumulating), default);
+        return timeSeries.Context.SendAsync(ref frame, CommandFlags.None.WithRetryCategory(CommandCategories.WriteAccumulating), default);
     }
 
     internal static ValueTask AlterAsync(this RespTimeSeries timeSeries, RedisKey key, TsAlterParams parameters)
     {
         var frame = AlterFrame(timeSeries.Context, key, parameters.Options, parameters.Labels, writeEmptyLabels: parameters.Labels is not null);
-        return timeSeries.Context.SendVoidAsync(ref frame, CommandFlags.None.WithRetryCategory(CommandCategories.WriteLastWins), default);
+        return timeSeries.Context.SendAsync(ref frame, CommandFlags.None.WithRetryCategory(CommandCategories.WriteLastWins), default);
     }
 
     internal static ValueTask<TimeStamp> AddAsync(this RespTimeSeries timeSeries, RedisKey key, TsAddParams parameters)

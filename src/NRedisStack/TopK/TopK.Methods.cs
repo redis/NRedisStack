@@ -28,7 +28,7 @@ public static partial class TopKGroup
     }
 
     [AsciiHash]
-    private static partial bool TryParse(ReadOnlySpan<byte> value, out TopKInfoField field);
+    private static partial bool TryParse(scoped ReadOnlySpan<byte> value, out TopKInfoField field);
 
     [Resp("TOPK.ADD")]
     private static partial RespCommand Add { get; }
@@ -248,7 +248,7 @@ public static partial class TopKGroup
         CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var frame = ReserveFrame(topK.Context, key, k, width, depth, decay);
-        return topK.Context.SendVoidAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
+        return topK.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.WriteAccumulating), cancellationToken);
     }
 
     internal static RespRequestFrame ReserveFrame(RespContext context, RedisKey key, long k, long width, long depth, double decay)
