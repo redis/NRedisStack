@@ -7,7 +7,7 @@ using static NRedisStack.CoreGroup;
 
 namespace NRedisStack;
 
-[Obsolete("The command builders are superseded by the command groups (db.Core); they will be removed in a future version.")]
+[Obsolete("The command builders will be removed in a future version; use the CoreCommands/CoreCommandsAsync extension methods.")]
 public static class CoreCommandBuilder
 {
     public static SerializedCommand ClientSetInfo(SetInfoAttr attr, string value)

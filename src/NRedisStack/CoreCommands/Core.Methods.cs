@@ -17,7 +17,7 @@ namespace NRedisStack;
 /// stream reads are <c>XREAD</c>'s), its result type is used. A server-side timeout reads as that type's empty
 /// or null value.
 /// </remarks>
-public static partial class CoreGroup
+internal static partial class CoreGroup
 {
     [Resp("CLIENT")] private static partial RespCommand Client { get; }
     [Resp("BZMPOP")] private static partial RespCommand BZMPop { get; }

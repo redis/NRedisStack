@@ -3,12 +3,14 @@ using StackExchange.Redis;
 namespace NRedisStack;
 
 /// <summary>
-/// The blocking core commands that StackExchange.Redis does not offer itself: <c>db.Core.BLPopAsync(...)</c>.
+/// The blocking core commands that StackExchange.Redis does not offer itself, as used by the existing
+/// <see cref="CoreCommands"/> and <see cref="CoreCommandsAsync"/> methods.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A context plus a name, and nothing else; the commands are extension methods on this type (see
-/// <see cref="CoreGroup"/>).
+/// <b>Internal on purpose.</b> A command that blocks the connection does not fit StackExchange.Redis's multiplexed
+/// model, so these are not offered on the command-group surface; the existing methods keep working, and this is
+/// only their implementation.
 /// </para>
 /// <para>
 /// <b>These block the connection they are sent on</b>, for as long as the server waits: every other command
@@ -16,7 +18,7 @@ namespace NRedisStack;
 /// so a server-side wait longer than it ends in a <see cref="RedisTimeoutException"/>.
 /// </para>
 /// </remarks>
-public readonly struct RespCore
+internal readonly struct RespCore
 {
     /// <summary>Group the blocking core commands of a context.</summary>
     /// <param name="context">The context to send through.</param>
@@ -26,11 +28,11 @@ public readonly struct RespCore
     internal readonly RespContext Context;
 }
 
-public static partial class RedisStackExtensions
+internal static class CoreGroupExtensions
 {
     extension<TTarget>(TTarget target) where TTarget : IRespKeyspaceTarget
     {
-        /// <summary>The blocking core commands.</summary>
-        public RespCore Core => new((RespContext)target.Context);
+        /// <summary>The blocking core commands; internal, see <see cref="RespCore"/>.</summary>
+        internal RespCore Core => new((RespContext)target.Context);
     }
 }
