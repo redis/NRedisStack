@@ -1,6 +1,9 @@
 using NRedisStack.Core;
 using NRedisStack.Core.DataTypes;
+using NRedisStack.RedisStackCommands;
 using StackExchange.Redis;
+using static NRedisStack.CoreLegacy;
+using static NRedisStack.RedisStackCommands.LegacyResults;
 
 namespace NRedisStack;
 
@@ -19,7 +22,8 @@ public static class CoreCommands
         var compareVersions = db.Multiplexer.GetServer(db.Multiplexer.GetEndPoints()[0]).Version.CompareTo(new(7, 1, 242));
         if (compareVersions < 0) // the server does not support the CLIENT SETNAME command
             return false;
-        return db.Execute(CoreCommandBuilder.ClientSetInfo(attr, value)).OKtoBoolean();
+        var frame = CoreGroup.ClientSetInfoFrame(LegacyCommand.Context, attr, value);
+        return db.Execute(LegacyCommand.From(CommandCategories.Connection | CommandCategories.ServerSpecific, ref frame)).OKtoBoolean();
     }
 
     /// <summary>
@@ -55,8 +59,7 @@ public static class CoreCommands
     /// <remarks><seealso href="https://redis.io/commands/bzmpop"/></remarks>
     public static Tuple<RedisKey, List<RedisValueWithScore>>? BZMPop(this IDatabase db, double timeout, RedisKey[] keys, MinMaxModifier minMaxModifier, long? count = null)
     {
-        var command = CoreCommandBuilder.BZMPop(timeout, keys, minMaxModifier, count);
-        return db.Execute(command).ToSortedSetPopResults();
+        return Map(Blocking(db).BZMPopAsync(timeout, keys, minMaxModifier, count), ToLegacy);
     }
 
     /// <summary>
@@ -108,8 +111,7 @@ public static class CoreCommands
     /// <remarks><seealso href="https://redis.io/commands/bzpopmin"/></remarks>
     public static Tuple<RedisKey, RedisValueWithScore>? BZPopMin(this IDatabase db, RedisKey[] keys, double timeout)
     {
-        var command = CoreCommandBuilder.BZPopMin(keys, timeout);
-        return db.Execute(command).ToSortedSetPopResult();
+        return Map(Blocking(db).BZPopMinAsync(keys, timeout), ToLegacy);
     }
 
     /// <summary>
@@ -157,8 +159,7 @@ public static class CoreCommands
     /// <remarks><seealso href="https://redis.io/commands/bzpopmax"/></remarks>
     public static Tuple<RedisKey, RedisValueWithScore>? BZPopMax(this IDatabase db, RedisKey[] keys, double timeout)
     {
-        var command = CoreCommandBuilder.BZPopMax(keys, timeout);
-        return db.Execute(command).ToSortedSetPopResult();
+        return Map(Blocking(db).BZPopMaxAsync(keys, timeout), ToLegacy);
     }
 
     /// <summary>
@@ -208,8 +209,7 @@ public static class CoreCommands
     /// <remarks><seealso href="https://redis.io/commands/blmpop"/></remarks>
     public static Tuple<RedisKey, List<RedisValue>>? BLMPop(this IDatabase db, double timeout, RedisKey[] keys, ListSide listSide, long? count = null)
     {
-        var command = CoreCommandBuilder.BLMPop(timeout, keys, listSide, count);
-        return db.Execute(command).ToListPopResults();
+        return Map(Blocking(db).BLMPopAsync(timeout, keys, listSide, count), ToLegacy);
     }
 
     /// <summary>
@@ -260,8 +260,7 @@ public static class CoreCommands
     /// <remarks><seealso href="https://redis.io/commands/blpop"/></remarks>
     public static Tuple<RedisKey, RedisValue>? BLPop(this IDatabase db, RedisKey[] keys, double timeout)
     {
-        var command = CoreCommandBuilder.BLPop(keys, timeout);
-        return db.Execute(command).ToListPopResult();
+        return Map(Blocking(db).BLPopAsync(keys, timeout), ToLegacy);
     }
 
     /// <summary>
@@ -308,8 +307,7 @@ public static class CoreCommands
     /// <remarks><seealso href="https://redis.io/commands/brpop"/></remarks>
     public static Tuple<RedisKey, RedisValue>? BRPop(this IDatabase db, RedisKey[] keys, double timeout)
     {
-        var command = CoreCommandBuilder.BRPop(keys, timeout);
-        return db.Execute(command).ToListPopResult();
+        return Map(Blocking(db).BRPopAsync(keys, timeout), ToLegacy);
     }
 
     /// <summary>
@@ -347,8 +345,7 @@ public static class CoreCommands
     /// <remarks><seealso href="https://redis.io/commands/blmove"/></remarks>
     public static RedisValue? BLMove(this IDatabase db, RedisKey source, RedisKey destination, ListSide sourceSide, ListSide destinationSide, double timeout)
     {
-        var command = CoreCommandBuilder.BLMove(source, destination, sourceSide, destinationSide, timeout);
-        return db.Execute(command).ToRedisValue();
+        return Map(Blocking(db).BLMoveAsync(source, destination, sourceSide, destinationSide, timeout), ToNullable);
     }
 
     /// <summary>
@@ -367,8 +364,7 @@ public static class CoreCommands
     /// <remarks><seealso href="https://redis.io/commands/rpoplpush"/></remarks>
     public static RedisValue? BRPopLPush(this IDatabase db, RedisKey source, RedisKey destination, double timeout)
     {
-        var command = CoreCommandBuilder.BRPopLPush(source, destination, timeout);
-        return db.Execute(command).ToRedisValue();
+        return Map(Blocking(db).BRPopLPushAsync(source, destination, timeout), ToNullable);
     }
 
     /// <summary>
@@ -391,8 +387,7 @@ public static class CoreCommands
     /// </remarks>
     public static RedisStreamEntries[]? XRead(this IDatabase db, RedisKey[] keys, RedisValue[] positions, int? count = null, int? timeoutMilliseconds = null)
     {
-        var command = CoreCommandBuilder.XRead(keys, positions, count, timeoutMilliseconds);
-        return db.Execute(command).ToRedisStreamEntries();
+        return Map(Blocking(db).XReadAsync(keys, positions, count, timeoutMilliseconds), ToLegacy);
     }
 
     /// <summary>
@@ -446,8 +441,7 @@ public static class CoreCommands
     /// </remarks>
     public static RedisStreamEntries[]? XReadGroup(this IDatabase db, RedisValue groupName, RedisValue consumerName, RedisKey[] keys, RedisValue[] positions, int? count = null, int? timeoutMilliseconds = null, bool? noAck = null)
     {
-        var command = CoreCommandBuilder.XReadGroup(groupName, consumerName, keys, positions, count, timeoutMilliseconds, noAck);
-        return db.Execute(command).ToRedisStreamEntries();
+        return Map(Blocking(db).XReadGroupAsync(groupName, consumerName, keys, positions, count, timeoutMilliseconds, noAck ?? false), ToLegacy);
     }
 
     /// <summary>
@@ -480,5 +474,11 @@ public static class CoreCommands
         }
         return result[0].Entries;
     }
-}
 
+    // the legacy surface announces the library, as its command path always has
+    private static RespCore Blocking(IDatabase db)
+    {
+        db.SetLibraryInfoOnce();
+        return db.Context.Blocking().Core;
+    }
+}

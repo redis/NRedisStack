@@ -1,6 +1,9 @@
 using NRedisStack.Core;
 using NRedisStack.Core.DataTypes;
+using NRedisStack.RedisStackCommands;
 using StackExchange.Redis;
+using static NRedisStack.CoreLegacy;
+using static NRedisStack.RedisStackCommands.LegacyResults;
 namespace NRedisStack;
 
 public static class CoreCommandsAsync //: ICoreCommandsAsync
@@ -37,7 +40,8 @@ public static class CoreCommandsAsync //: ICoreCommandsAsync
         }
 
         var fireAndForget = (flags & CommandFlags.FireAndForget) != 0;
-        var pending = db.ExecuteAsync(CoreCommandBuilder.ClientSetInfo(attr, value), flags);
+        var frame = CoreGroup.ClientSetInfoFrame(LegacyCommand.Context, attr, value);
+        var pending = db.ExecuteAsync(LegacyCommand.From(CommandCategories.Connection | CommandCategories.ServerSpecific, ref frame), flags);
         if (fireAndForget && pending.IsCompletedSuccessfully)
         {
             // the expected fire-and-forget path: no reply to interpret and nothing left pending, so the
@@ -89,10 +93,9 @@ public static class CoreCommandsAsync //: ICoreCommandsAsync
     /// <returns>A collection of sorted set entries paired with their scores, together with the key they were popped
     /// from, or <c>null</c> if the server timeout expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/bzmpop"/></remarks>
-    public static async Task<Tuple<RedisKey, List<RedisValueWithScore>>?> BZMPopAsync(this IDatabase db, double timeout, RedisKey[] keys, MinMaxModifier minMaxModifier, long? count = null)
+    public static Task<Tuple<RedisKey, List<RedisValueWithScore>>?> BZMPopAsync(this IDatabase db, double timeout, RedisKey[] keys, MinMaxModifier minMaxModifier, long? count = null)
     {
-        var command = CoreCommandBuilder.BZMPop(timeout, keys, minMaxModifier, count);
-        return (await db.ExecuteAsync(command)).ToSortedSetPopResults();
+        return db.AsTask(MapAsync(Group(db).BZMPopAsync(timeout, keys, minMaxModifier, count), ToLegacy));
     }
 
     /// <summary>
@@ -142,10 +145,9 @@ public static class CoreCommandsAsync //: ICoreCommandsAsync
     /// <returns>A sorted set entry paired with its score, together with the key it was popped from, or <c>null</c>
     /// if the server timeout expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/bzpopmin"/></remarks>
-    public static async Task<Tuple<RedisKey, RedisValueWithScore>?> BZPopMinAsync(this IDatabase db, RedisKey[] keys, double timeout)
+    public static Task<Tuple<RedisKey, RedisValueWithScore>?> BZPopMinAsync(this IDatabase db, RedisKey[] keys, double timeout)
     {
-        var command = CoreCommandBuilder.BZPopMin(keys, timeout);
-        return (await db.ExecuteAsync(command)).ToSortedSetPopResult();
+        return db.AsTask(MapAsync(Group(db).BZPopMinAsync(keys, timeout), ToLegacy));
     }
 
     /// <summary>
@@ -191,10 +193,9 @@ public static class CoreCommandsAsync //: ICoreCommandsAsync
     /// <returns>A sorted set entry paired with its score, together with the key it was popped from, or <c>null</c>
     /// if the server timeout expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/bzpopmax"/></remarks>
-    public static async Task<Tuple<RedisKey, RedisValueWithScore>?> BZPopMaxAsync(this IDatabase db, RedisKey[] keys, double timeout)
+    public static Task<Tuple<RedisKey, RedisValueWithScore>?> BZPopMaxAsync(this IDatabase db, RedisKey[] keys, double timeout)
     {
-        var command = CoreCommandBuilder.BZPopMax(keys, timeout);
-        return (await db.ExecuteAsync(command)).ToSortedSetPopResult();
+        return db.AsTask(MapAsync(Group(db).BZPopMaxAsync(keys, timeout), ToLegacy));
     }
 
     /// <summary>
@@ -242,10 +243,9 @@ public static class CoreCommandsAsync //: ICoreCommandsAsync
     /// <returns>A collection of values, together with the key they were popped from, or <c>null</c> if the
     /// server timeout expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/blmpop"/></remarks>
-    public static async Task<Tuple<RedisKey, List<RedisValue>>?> BLMPopAsync(this IDatabase db, double timeout, RedisKey[] keys, ListSide listSide, long? count = null)
+    public static Task<Tuple<RedisKey, List<RedisValue>>?> BLMPopAsync(this IDatabase db, double timeout, RedisKey[] keys, ListSide listSide, long? count = null)
     {
-        var command = CoreCommandBuilder.BLMPop(timeout, keys, listSide, count);
-        return (await db.ExecuteAsync(command)).ToListPopResults();
+        return db.AsTask(MapAsync(Group(db).BLMPopAsync(timeout, keys, listSide, count), ToLegacy));
     }
 
     /// <summary>
@@ -294,10 +294,9 @@ public static class CoreCommandsAsync //: ICoreCommandsAsync
     /// <returns>A value, together with the key it was popped from, or <c>null</c> if the server timeout
     /// expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/blpop"/></remarks>
-    public static async Task<Tuple<RedisKey, RedisValue>?> BLPopAsync(this IDatabase db, RedisKey[] keys, double timeout)
+    public static Task<Tuple<RedisKey, RedisValue>?> BLPopAsync(this IDatabase db, RedisKey[] keys, double timeout)
     {
-        var command = CoreCommandBuilder.BLPop(keys, timeout);
-        return (await db.ExecuteAsync(command)).ToListPopResult();
+        return db.AsTask(MapAsync(Group(db).BLPopAsync(keys, timeout), ToLegacy));
     }
 
     /// <summary>
@@ -342,10 +341,9 @@ public static class CoreCommandsAsync //: ICoreCommandsAsync
     /// <returns>A value, together with the key it was popped from, or <c>null</c> if the server timeout
     /// expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/brpop"/></remarks>
-    public static async Task<Tuple<RedisKey, RedisValue>?> BRPopAsync(this IDatabase db, RedisKey[] keys, double timeout)
+    public static Task<Tuple<RedisKey, RedisValue>?> BRPopAsync(this IDatabase db, RedisKey[] keys, double timeout)
     {
-        var command = CoreCommandBuilder.BRPop(keys, timeout);
-        return (await db.ExecuteAsync(command)).ToListPopResult();
+        return db.AsTask(MapAsync(Group(db).BRPopAsync(keys, timeout), ToLegacy));
     }
 
     /// <summary>
@@ -381,10 +379,9 @@ public static class CoreCommandsAsync //: ICoreCommandsAsync
     /// <param name="timeout">Server-side timeout for the wait. A value of <c>0</c> means to wait indefinitely.</param>
     /// <returns>The element being popped and pushed, or <c>null</c> if the server timeout expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/blmove"/></remarks>
-    public static async Task<RedisValue?> BLMoveAsync(this IDatabase db, RedisKey source, RedisKey destination, ListSide sourceSide, ListSide destinationSide, double timeout)
+    public static Task<RedisValue?> BLMoveAsync(this IDatabase db, RedisKey source, RedisKey destination, ListSide sourceSide, ListSide destinationSide, double timeout)
     {
-        var command = CoreCommandBuilder.BLMove(source, destination, sourceSide, destinationSide, timeout);
-        return (await db.ExecuteAsync(command)).ToRedisValue();
+        return db.AsTask(MapAsync(Group(db).BLMoveAsync(source, destination, sourceSide, destinationSide, timeout), ToNullable));
     }
 
     /// <summary>
@@ -401,10 +398,9 @@ public static class CoreCommandsAsync //: ICoreCommandsAsync
     /// <param name="timeout">Server-side timeout for the wait. A value of <c>0</c> means to wait indefinitely.</param>
     /// <returns>The element being popped and pushed, or <c>null</c> if the server timeout expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/rpoplpush"/></remarks>
-    public static async Task<RedisValue?> BRPopLPushAsync(this IDatabase db, RedisKey source, RedisKey destination, double timeout)
+    public static Task<RedisValue?> BRPopLPushAsync(this IDatabase db, RedisKey source, RedisKey destination, double timeout)
     {
-        var command = CoreCommandBuilder.BRPopLPush(source, destination, timeout);
-        return (await db.ExecuteAsync(command)).ToRedisValue();
+        return db.AsTask(MapAsync(Group(db).BRPopLPushAsync(source, destination, timeout), ToNullable));
     }
 
     /// <summary>
@@ -425,10 +421,9 @@ public static class CoreCommandsAsync //: ICoreCommandsAsync
     /// <para>This is the blocking alternative for <seealso cref="IDatabase.StreamRead(StackExchange.Redis.StreamPosition[],System.Nullable{int},StackExchange.Redis.CommandFlags)"/>.</para>
     /// <para><seealso href="https://redis.io/commands/xread"/></para>
     /// </remarks>
-    public static async Task<RedisStreamEntries[]?> XReadAsync(this IDatabase db, RedisKey[] keys, RedisValue[] positions, int? count = null, int? timeoutMilliseconds = null)
+    public static Task<RedisStreamEntries[]?> XReadAsync(this IDatabase db, RedisKey[] keys, RedisValue[] positions, int? count = null, int? timeoutMilliseconds = null)
     {
-        var command = CoreCommandBuilder.XRead(keys, positions, count, timeoutMilliseconds);
-        return (await db.ExecuteAsync(command)).ToRedisStreamEntries();
+        return db.AsTask(MapAsync(Group(db).XReadAsync(keys, positions, count, timeoutMilliseconds), ToLegacy));
     }
 
     /// <summary>
@@ -480,10 +475,9 @@ public static class CoreCommandsAsync //: ICoreCommandsAsync
     /// <para>This is the blocking alternative for <seealso cref="IDatabase.StreamReadGroup(StackExchange.Redis.StreamPosition[],StackExchange.Redis.RedisValue,StackExchange.Redis.RedisValue,System.Nullable{int},StackExchange.Redis.CommandFlags)"/>.</para>
     /// <para><seealso href="https://redis.io/commands/xreadgroup"/></para>
     /// </remarks>
-    public static async Task<RedisStreamEntries[]?> XReadGroupAsync(this IDatabase db, RedisValue groupName, RedisValue consumerName, RedisKey[] keys, RedisValue[] positions, int? count = null, int? timeoutMilliseconds = null, bool? noAck = null)
+    public static Task<RedisStreamEntries[]?> XReadGroupAsync(this IDatabase db, RedisValue groupName, RedisValue consumerName, RedisKey[] keys, RedisValue[] positions, int? count = null, int? timeoutMilliseconds = null, bool? noAck = null)
     {
-        var command = CoreCommandBuilder.XReadGroup(groupName, consumerName, keys, positions, count, timeoutMilliseconds, noAck);
-        return (await db.ExecuteAsync(command)).ToRedisStreamEntries();
+        return db.AsTask(MapAsync(Group(db).XReadGroupAsync(groupName, consumerName, keys, positions, count, timeoutMilliseconds, noAck ?? false), ToLegacy));
     }
 
     /// <summary>
@@ -515,5 +509,12 @@ public static class CoreCommandsAsync //: ICoreCommandsAsync
             return null;
         }
         return result[0].Entries;
+    }
+
+    // the legacy surface announces the library, as its command path always has
+    private static RespCore Group(IDatabase db)
+    {
+        db.SetLibraryInfoOnce();
+        return db.Core;
     }
 }
