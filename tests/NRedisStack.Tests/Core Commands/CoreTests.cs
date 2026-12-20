@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using Xunit;
 using NRedisStack.Core;
 using static NRedisStack.Auxiliary;
@@ -37,112 +39,140 @@ public class CoreTests(EndpointsFixture endpointsFixture) : AbstractNRedisStackT
         Assert.Contains($"lib-name=TestLibraryName lib-ver=1.2.3", info);
     }
 
+    // NRedisStack reports itself through StackExchange.Redis (TryAddLibrary): beside it, not in place of it, and per
+    // connection rather than once per process; each test has a connection of its own for that reason
+    private static readonly string NRedisStackVer = GetNRedisStackVersion();
+
+    private static async Task<string> ClientInfoAsync(IDatabase db, string expected)
+    {
+        // the report on an existing connection is fire-and-forget: wait for it rather than assume an order
+        string info = "";
+        for (int i = 0; i < 200; i++)
+        {
+            info = (await db.ExecuteAsync("CLIENT", "INFO")).ToString();
+            if (info.Contains(expected)) break;
+            await Task.Delay(25);
+        }
+        return info;
+    }
+
     [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "7.1.242")]
     [MemberData(nameof(EndpointsFixture.Env.StandaloneOnly), MemberType = typeof(EndpointsFixture.Env))]
-    public void TestSetInfoDefaultValue(string endpointId)
+    public async Task TestSetInfoDefaultValue(string endpointId)
     {
-        ResetInfoDefaults(); // demonstrate first connection
-        IDatabase db = GetCleanDatabase(endpointId);
+        using var conn = GetConnection(endpointId, shareConnection: false);
+        var db = conn.GetDatabase();
 
-        db.Execute(new SerializedCommand(CommandCategories.Always, "PING")); // only the extension method of Execute (which is used for all the commands of Redis Stack) will set the library name and version.
+        db.Execute(new SerializedCommand(CommandCategories.Always, "PING")); // NRedisStack's commands report it, not SE.Redis's
 
-        var info = db.Execute("CLIENT", "INFO").ToString();
-        Assert.Contains($"lib-name=NRedisStack(.NET_v{Environment.Version}) lib-ver={GetNRedisStackVersion()}", info);
+        var info = await ClientInfoAsync(db, "lib-name=SE.Redis/NRedisStack ");
+        Assert.Contains("lib-name=SE.Redis/NRedisStack ", info);
+        Assert.Matches($@"lib-ver=[^/ ]+/{Regex.Escape(NRedisStackVer)}( |$)", info);
     }
 
     [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "7.1.242")]
     [MemberData(nameof(EndpointsFixture.Env.StandaloneOnly), MemberType = typeof(EndpointsFixture.Env))]
     public async Task TestSetInfoDefaultValueAsync(string endpointId)
     {
-        ResetInfoDefaults(); // demonstrate first connection
-        IDatabase db = GetCleanDatabase(endpointId);
+        using var conn = GetConnection(endpointId, shareConnection: false);
+        var db = conn.GetDatabase();
 
-        await db.ExecuteAsync(new SerializedCommand(CommandCategories.Always, "PING")); // only the extension method of Execute (which is used for all the commands of Redis Stack) will set the library name and version.
+        await db.ExecuteAsync(new SerializedCommand(CommandCategories.Always, "PING"));
 
-        var info = (await db.ExecuteAsync("CLIENT", "INFO")).ToString();
-        Assert.Contains($"lib-name=NRedisStack(.NET_v{Environment.Version}) lib-ver={GetNRedisStackVersion()}", info);
+        var info = await ClientInfoAsync(db, "lib-name=SE.Redis/NRedisStack ");
+        Assert.Contains("lib-name=SE.Redis/NRedisStack ", info);
+        Assert.Matches($@"lib-ver=[^/ ]+/{Regex.Escape(NRedisStackVer)}( |$)", info);
     }
 
+    // a caller's own name follows NRedisStack's, as a suffix
     [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "7.1.242")]
     [MemberData(nameof(EndpointsFixture.Env.StandaloneOnly), MemberType = typeof(EndpointsFixture.Env))]
-    public void TestSetInfoWithValue(string endpointId)
+    public async Task TestSetInfoWithValue(string endpointId)
     {
-        ResetInfoDefaults(); // demonstrate first connection
-        var db = GetConnection(endpointId).GetDatabase("MyLibraryName;v1.0.0");
+        using var conn = GetConnection(endpointId, shareConnection: false);
+        var db = conn.GetDatabase("MyLibraryName;v1.0.0");
 
-        db.Execute(new SerializedCommand(CommandCategories.Always, "PING")); // only the extension method of Execute (which is used for all the commands of Redis Stack) will set the library name and version.
+        db.Execute(new SerializedCommand(CommandCategories.Always, "PING"));
 
-        var info = db.Execute("CLIENT", "INFO").ToString();
-        Assert.Contains($"NRedisStack(MyLibraryName;v1.0.0;.NET_v{Environment.Version}) lib-ver={GetNRedisStackVersion()}", info);
+        var info = await ClientInfoAsync(db, "lib-name=SE.Redis/NRedisStack-MyLibraryName;v1.0.0 ");
+        Assert.Contains("lib-name=SE.Redis/NRedisStack-MyLibraryName;v1.0.0 ", info);
+        Assert.Matches($@"lib-ver=[^/ ]+/{Regex.Escape(NRedisStackVer)}( |$)", info);
     }
 
+    // a batch or transaction is no different: nothing is sent from NRedisStack, so nothing is queued into it
     [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "7.1.242")]
     [MemberData(nameof(EndpointsFixture.Env.StandaloneOnly), MemberType = typeof(EndpointsFixture.Env))]
-    public async Task TestSetInfoWithValueAsync(string endpointId)
+    public async Task TestSetInfoFromABatch(string endpointId)
     {
-        ResetInfoDefaults(); // demonstrate first connection
-        var db = GetConnection(endpointId).GetDatabase("MyLibraryName;v1.0.0");
+        using var conn = GetConnection(endpointId, shareConnection: false);
+        var db = conn.GetDatabase();
+        var batch = db.CreateBatch();
 
-        await db.ExecuteAsync(new SerializedCommand(CommandCategories.Always, "PING")); // only the extension method of Execute (which is used for all the commands of Redis Stack) will set the library name and version.
+        var pending = batch.ExecuteAsync(new SerializedCommand(CommandCategories.Always, "PING"));
+        batch.Execute();
+        Assert.Equal("PONG", (await pending).ToString());
 
-        var info = (await db.ExecuteAsync("CLIENT", "INFO")).ToString();
-        Assert.Contains($"NRedisStack(MyLibraryName;v1.0.0;.NET_v{Environment.Version}) lib-ver={GetNRedisStackVersion()}", info);
+        var info = await ClientInfoAsync(db, "lib-name=SE.Redis/NRedisStack ");
+        Assert.Contains("lib-name=SE.Redis/NRedisStack ", info);
     }
 
+    // opting out is per connection: one connection's choice no longer changes what another reports
     [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "7.1.242")]
     [MemberData(nameof(EndpointsFixture.Env.StandaloneOnly), MemberType = typeof(EndpointsFixture.Env))]
-    public void TestSetInfoNull(string endpointId)
+    public async Task TestSetInfoNull(string endpointId)
     {
-        ResetInfoDefaults(); // demonstrate first connection
-        var db = GetConnection(endpointId).GetDatabase(null);
+        using var optedOut = GetConnection(endpointId, shareConnection: false);
+        using var other = GetConnection(endpointId, shareConnection: false);
+        var quiet = optedOut.GetDatabase(null);
+        var loud = other.GetDatabase();
 
-        var infoBefore = db.Execute("CLIENT", "INFO").ToString();
-        db.Execute(new SerializedCommand(CommandCategories.Always, "PING")); // only the extension method of Execute (which is used for all the commands of Redis Stack) will set the library name and version.
+        quiet.Execute(new SerializedCommand(CommandCategories.Always, "PING"));
+        loud.Execute(new SerializedCommand(CommandCategories.Always, "PING"));
 
-        var infoAfter = db.Execute("CLIENT", "INFO").ToString();
-        // Find the indices of "lib-name=" in the strings
-        int infoAfterLibNameIndex = infoAfter.IndexOf("lib-name=");
-        int infoBeforeLibNameIndex = infoBefore.IndexOf("lib-name=");
+        var loudInfo = await ClientInfoAsync(loud, "lib-name=SE.Redis/NRedisStack ");
+        Assert.Contains("lib-name=SE.Redis/NRedisStack ", loudInfo);
 
-        int infoAfterLibVerIndex = infoAfter.IndexOf(" ", infoAfter!.IndexOf("lib-ver="));
-        infoAfterLibVerIndex = infoAfterLibVerIndex == -1 ? infoAfter.Length : infoAfterLibVerIndex;
-        int infoBeforeLibVerIndex = infoBefore!.IndexOf(" ", infoBefore!.IndexOf("lib-ver="));
-        infoBeforeLibVerIndex = infoBeforeLibVerIndex == -1 ? infoBefore.Length : infoBeforeLibVerIndex;
+        var quietInfo = (await quiet.ExecuteAsync("CLIENT", "INFO")).ToString();
+        Assert.Contains("lib-name=SE.Redis ", quietInfo);
+        Assert.Matches("lib-ver=[^/ ]+( |$)", quietInfo);
+    }
 
-        // Extract the sub-strings starting from "lib-name="
-        string infoAfterLibNameToEnd = infoAfter.Substring(infoAfterLibNameIndex, infoAfterLibVerIndex - infoAfterLibNameIndex);
-        string infoBeforeLibNameToEnd = infoBefore.Substring(infoBeforeLibNameIndex, infoBeforeLibVerIndex - infoBeforeLibNameIndex);
+    // remembering which multiplexer was told must not keep it alive: one the caller drops has to be collectable
+    [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "7.1.242")]
+    [MemberData(nameof(EndpointsFixture.Env.StandaloneOnly), MemberType = typeof(EndpointsFixture.Env))]
+    public void TestSetInfoDoesNotRootTheConnection(string endpointId)
+    {
+        var dropped = UseAndDrop(endpointId);
+        for (int i = 0; i < 10 && dropped.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        Assert.False(dropped.IsAlive);
+    }
 
-        // Assert that the extracted sub-strings are equal
-        Assert.Equal(infoAfterLibNameToEnd, infoBeforeLibNameToEnd);
+    [MethodImpl(MethodImplOptions.NoInlining)] // so that no local in the caller keeps it alive
+    private WeakReference UseAndDrop(string endpointId)
+    {
+        var conn = GetConnection(endpointId, shareConnection: false);
+        conn.GetDatabase().Execute(new SerializedCommand(CommandCategories.Always, "PING")); // NRedisStack remembers it
+        conn.Dispose();
+        return new WeakReference(conn);
     }
 
     [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "7.1.242")]
     [MemberData(nameof(EndpointsFixture.Env.StandaloneOnly), MemberType = typeof(EndpointsFixture.Env))]
     public async Task TestSetInfoNullAsync(string endpointId)
     {
-        ResetInfoDefaults(); // demonstrate first connection
-        var db = GetConnection(endpointId).GetDatabase(null);
+        using var conn = GetConnection(endpointId, shareConnection: false);
+        var db = conn.GetDatabase(null);
 
-        var infoBefore = (await db.ExecuteAsync("CLIENT", "INFO")).ToString();
-        await db.ExecuteAsync(new SerializedCommand(CommandCategories.Always, "PING")); // only the extension method of Execute (which is used for all the commands of Redis Stack) will set the library name and version.
+        await db.ExecuteAsync(new SerializedCommand(CommandCategories.Always, "PING"));
+        await Task.Delay(100); // give a (wrong) report time to land
 
-        var infoAfter = (await db.ExecuteAsync("CLIENT", "INFO")).ToString();
-        // Find the indices of "lib-name=" in the strings
-        int infoAfterLibNameIndex = infoAfter.IndexOf("lib-name=");
-        int infoBeforeLibNameIndex = infoBefore.IndexOf("lib-name=");
-
-        int infoAfterLibVerIndex = infoAfter.IndexOf(" ", infoAfter!.IndexOf("lib-ver="));
-        infoAfterLibVerIndex = infoAfterLibVerIndex == -1 ? infoAfter.Length : infoAfterLibVerIndex;
-        int infoBeforeLibVerIndex = infoBefore.IndexOf(" ", infoBefore!.IndexOf("lib-ver="));
-        infoBeforeLibVerIndex = infoBeforeLibVerIndex == -1 ? infoBefore.Length : infoBeforeLibVerIndex;
-
-        // Extract the sub-strings starting from "lib-name="
-        string infoAfterLibNameToEnd = infoAfter.Substring(infoAfterLibNameIndex, infoAfterLibVerIndex - infoAfterLibNameIndex);
-        string infoBeforeLibNameToEnd = infoBefore.Substring(infoBeforeLibNameIndex, infoBeforeLibVerIndex - infoBeforeLibNameIndex);
-
-        // Assert that the extracted sub-strings are equal
-        Assert.Equal(infoAfterLibNameToEnd, infoBeforeLibNameToEnd);
+        var info = (await db.ExecuteAsync("CLIENT", "INFO")).ToString();
+        Assert.Contains("lib-name=SE.Redis ", info);
+        Assert.Matches("lib-ver=[^/ ]+( |$)", info);
     }
 
     [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "7.0.0")]
