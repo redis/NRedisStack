@@ -1,45 +1,55 @@
 using System.ComponentModel;
-using System.Diagnostics.CodeAnalysis;
+using NRedisStack.RedisStackCommands;
 using NRedisStack.Search;
 using NRedisStack.Search.Aggregation;
 using NRedisStack.Search.DataTypes;
 using StackExchange.Redis;
+using StackExchange.Redis.Protocol;
+using static NRedisStack.RedisStackCommands.LegacyResults;
+
 namespace NRedisStack;
 
-public class SearchCommands(IDatabase db, int? defaultDialect = 2)
-    : SearchCommandsAsync(db, defaultDialect), ISearchCommands
+/// <summary>
+/// The original synchronous search surface, served from the <see cref="RespSearch"/> group.
+/// </summary>
+/// <remarks>
+/// These methods send through a <b>blocking</b> context (<c>db.Context.Blocking()</c>), so every
+/// <see cref="ValueTask"/> comes back already completed and reading it is not a wait.
+/// </remarks>
+public class SearchCommands : SearchCommandsAsync, ISearchCommands
 {
+    private readonly IDatabase _db;
+    private readonly RespSearch _blocking;
+
+    public SearchCommands(IDatabase db, int? defaultDialect = 2) : base(db, defaultDialect)
+    {
+        _db = db;
+        _blocking = db.Context.Blocking().Search;
+    }
+
+    private RespSearch Group
+    {
+        get
+        {
+            _db.SetLibraryInfoOnce();
+            return _blocking.WithDefaultDialect(defaultDialect);
+        }
+    }
+
+    private RespContext LegacyContext => Group.Context;
+
+    private RedisResult SendResult(RespRequestFrame frame, CommandFlags category)
+        => Result(LegacyContext.SendResultAsync(ref frame, category));
+
     /// <inheritdoc/>
     public RedisResult[] _List()
-    {
-        return db.Execute(SearchCommandBuilder._List()).ToArray();
-    }
+        => SendResult(SearchGroup.ListFrame(LegacyContext), CommandCategories.ReadOnly).ToArray();
 
     /// <inheritdoc/>
     public AggregationResult Aggregate(string index, AggregationRequest query)
     {
         SetDefaultDialectIfUnset(query);
-        IServer? server = null;
-        int? database = null;
-
-        var command = SearchCommandBuilder.Aggregate(index, query);
-        if (query.IsWithCursor())
-        {
-            // we can issue this anywhere, but follow-up calls need to be on the same server
-            server = GetRandomServerForCluster(db, out database);
-        }
-
-        RedisResult result;
-        if (server is not null)
-        {
-            result = server.Execute(database, command);
-        }
-        else
-        {
-            result = db.Execute(command);
-        }
-
-        return result.ToAggregationResult(index, query, server, database);
+        return Result(Group.AggregateAsync(index, query));
     }
 
     public IEnumerable<Row> AggregateEnumerable(string index, AggregationRequest query)
@@ -70,272 +80,168 @@ public class SearchCommands(IDatabase db, int? defaultDialect = 2)
     }
 
     /// <inheritdoc/>
-    public bool AliasAdd(string alias, string index)
-    {
-        return db.Execute(SearchCommandBuilder.AliasAdd(alias, index)).OKtoBoolean();
-    }
+    public bool AliasAdd(string alias, string index) => True(Group.AliasAddAsync(alias, index));
 
     /// <inheritdoc/>
-    public bool AliasDel(string alias)
-    {
-        return db.Execute(SearchCommandBuilder.AliasDel(alias)).OKtoBoolean();
-    }
+    public bool AliasDel(string alias) => True(Group.AliasDelAsync(alias));
 
     /// <inheritdoc/>
-    public bool AliasUpdate(string alias, string index)
-    {
-        return db.Execute(SearchCommandBuilder.AliasUpdate(alias, index)).OKtoBoolean();
-    }
+    public bool AliasUpdate(string alias, string index) => True(Group.AliasUpdateAsync(alias, index));
 
     /// <inheritdoc/>
     public RedisResult[] AliasList(string index)
-    {
-        return db.Execute(SearchCommandBuilder.AliasList(index)).ToArray();
-    }
+        => SendResult(SearchGroup.AliasListFrame(LegacyContext, index), CommandCategories.ReadOnly).ToArray();
 
     /// <inheritdoc/>
     public bool Alter(string index, Schema schema, bool skipInitialScan = false)
-    {
-        return db.Execute(SearchCommandBuilder.Alter(index, schema, skipInitialScan)).OKtoBoolean();
-    }
+        => True(Group.AlterAsync(index, schema, skipInitialScan));
 
     /// <inheritdoc/>
     [Obsolete("Starting from Redis 8.0, use db.ConfigGet instead")]
     public Dictionary<string, string> ConfigGet(string option)
-    {
-        return db.Execute(SearchCommandBuilder.ConfigGet(option)).ToConfigDictionary();
-    }
+        => SendResult(SearchGroup.ConfigGetFrame(LegacyContext, option), SearchGroup.ConfigCategory).ToConfigDictionary();
 
     /// <inheritdoc/>
     [Obsolete("Starting from Redis 8.0, use db.ConfigSet instead")]
     public bool ConfigSet(string option, string value)
-    {
-        return db.Execute(SearchCommandBuilder.ConfigSet(option, value)).OKtoBoolean();
-    }
+        => SendResult(SearchGroup.ConfigSetFrame(LegacyContext, option, value), SearchGroup.ConfigCategory).OKtoBoolean();
 
-    // TODO: Add an ability to add fildes like that: TextField.Of("name")
     /// <inheritdoc/>
     public bool Create(string indexName, FTCreateParams parameters, Schema schema)
-    {
-        return db.Execute(SearchCommandBuilder.Create(indexName, parameters, schema)).OKtoBoolean();
-    }
+        => True(Group.CreateAsync(indexName, schema, parameters));
 
     /// <inheritdoc/>
     public bool Create(string indexName, Schema schema)
-    {
-        return Create(indexName, new(), schema);
-    }
+        => True(Group.CreateAsync(indexName, schema));
 
     /// <inheritdoc/>
     [Obsolete("When possible, use CursorDel(AggregationResult) instead. This legacy API will not work correctly on CLUSTER environments, but will continue to work for single-node deployments.")]
     [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
     public bool CursorDel(string indexName, long cursorId)
-    {
-        return db.Execute(SearchCommandBuilder.CursorDel(indexName, cursorId)).OKtoBoolean();
-    }
+        => SendResult(SearchGroup.CursorDelFrame(LegacyContext, indexName, cursorId), CommandCategories.Never).OKtoBoolean();
 
-    public bool CursorDel(AggregationResult result)
-    {
-        if (result is not AggregationResult.WithCursorAggregationResult withCursor)
-        {
-            throw new ArgumentException(
-                message: $"{nameof(CursorDelAsync)} must be called with a value returned from a previous call to {nameof(AggregateAsync)} with a cursor.",
-                paramName: nameof(result));
-        }
-
-        var command = SearchCommandBuilder.CursorDel(withCursor.IndexName, withCursor.CursorId);
-        var resp = withCursor.Server is { } server
-            ? server.Execute(withCursor.Database, command)
-            : db.Execute(command);
-        return resp.OKtoBoolean();
-    }
+    public bool CursorDel(AggregationResult result) => True(Group.CursorDelAsync(result));
 
     /// <inheritdoc/>
     [Obsolete("When possible, use CusorReadEnumerable or CursorRead(AggregationResult, int?) instead. This legacy API will not work correctly on CLUSTER environments, but will continue to work for single-node deployments.")]
     [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
     public AggregationResult CursorRead(string indexName, long cursorId, int? count = null)
     {
-        var resp = db.Execute(SearchCommandBuilder.CursorRead(indexName, cursorId, count)).ToArray();
+        var resp = SendResult(SearchGroup.CursorReadFrame(LegacyContext, indexName, cursorId, count), CommandCategories.Never).ToArray();
         return new(resp[0], (long)resp[1]);
     }
 
     public AggregationResult CursorRead(AggregationResult result, int? count = null)
-    {
-        if (result is not AggregationResult.WithCursorAggregationResult withCursor)
-        {
-            throw new ArgumentException(message: $"{nameof(CursorReadAsync)} must be called with a value returned from a previous call to {nameof(AggregateAsync)} with a cursor.", paramName: nameof(result));
-        }
-        var command = SearchCommandBuilder.CursorRead(withCursor.IndexName, withCursor.CursorId, count);
-        var rawResult = withCursor.Server is { } server
-            ? server.Execute(withCursor.Database, command)
-            : db.Execute(command);
-        var resp = rawResult.ToArray();
-        return new AggregationResult.WithCursorAggregationResult(withCursor.IndexName, resp[0], (long)resp[1], withCursor.Server, withCursor.Database, withCursor.UsesServerTotal);
-    }
+        => Result(Group.CursorReadAsync(result, count));
 
     /// <inheritdoc/>
-    public long DictAdd(string dict, params string[] terms)
-    {
-        return db.Execute(SearchCommandBuilder.DictAdd(dict, terms)).ToLong();
-    }
+    public long DictAdd(string dict, params string[] terms) => Result(Group.DictAddAsync(dict, terms));
 
     /// <inheritdoc/>
-    public long DictDel(string dict, params string[] terms)
-    {
-        return db.Execute(SearchCommandBuilder.DictDel(dict, terms)).ToLong();
-    }
+    public long DictDel(string dict, params string[] terms) => Result(Group.DictDelAsync(dict, terms));
 
     /// <inheritdoc/>
     public RedisResult[] DictDump(string dict)
-    {
-        return db.Execute(SearchCommandBuilder.DictDump(dict)).ToArray();
-    }
+        => SendResult(SearchGroup.DictDumpFrame(LegacyContext, dict), CommandCategories.ReadOnly).ToArray();
 
     /// <inheritdoc/>
-    public bool DropIndex(string indexName, bool dd = false)
-    {
-        return db.Execute(SearchCommandBuilder.DropIndex(indexName, dd)).OKtoBoolean();
-    }
+    public bool DropIndex(string indexName, bool dd = false) => True(Group.DropIndexAsync(indexName, dd));
 
     /// <inheritdoc/>
     public string Explain(string indexName, string query, int? dialect = null)
-    {
-        dialect = CheckAndGetDefaultDialect(dialect);
-        return db.Execute(SearchCommandBuilder.Explain(indexName, query, dialect)).ToString();
-    }
+        => Result(Group.ExplainAsync(indexName, query, dialect));
 
     /// <inheritdoc/>
     public RedisResult[] ExplainCli(string indexName, string query, int? dialect = null)
-    {
-        dialect = CheckAndGetDefaultDialect(dialect);
-        return db.Execute(SearchCommandBuilder.ExplainCli(indexName, query, dialect)).ToArray();
-    }
+        => SendResult(SearchGroup.ExplainCliFrame(LegacyContext, indexName, query, dialect ?? defaultDialect), CommandCategories.ReadOnly).ToArray();
 
     /// <inheritdoc/>
-    public InfoResult Info(RedisValue index) =>
-        new(db.Execute(SearchCommandBuilder.Info(index)));
+    public InfoResult Info(RedisValue index)
+        => new(SendResult(SearchGroup.InfoFrame(LegacyContext, index), CommandCategories.ReadOnly));
 
     /// <inheritdoc/>
     [Obsolete("Consider using ProfileOnSearch with Redis CE 8.0 and later")]
     public Tuple<SearchResult, Dictionary<string, RedisResult>> ProfileSearch(string indexName, Query q, bool limited = false)
     {
         SetDefaultDialectIfUnset(q);
-        return db.Execute(SearchCommandBuilder.ProfileSearch(indexName, q, limited))
+        return SendResult(SearchGroup.ProfileSearchFrame(LegacyContext, indexName, q, limited, null), CommandCategories.ReadOnly)
             .ToProfileSearchResult(q);
     }
 
+    // the ProfileOn* methods never applied the default dialect, so they still send only the query's own
+
     /// <inheritdoc/>
     public Tuple<SearchResult, ProfilingInformation> ProfileOnSearch(string indexName, Query q, bool limited = false)
-    {
-        return db.Execute(SearchCommandBuilder.ProfileSearch(indexName, q, limited))
+        => SendResult(SearchGroup.ProfileSearchFrame(LegacyContext, indexName, q, limited, null), CommandCategories.ReadOnly)
             .ParseProfileSearchResult(q);
-    }
 
     /// <inheritdoc/>
     [Obsolete("Consider using ProfileOnAggregate with Redis CE 8.0 and later")]
     public Tuple<AggregationResult, Dictionary<string, RedisResult>> ProfileAggregate(string indexName, AggregationRequest query, bool limited = false)
     {
         SetDefaultDialectIfUnset(query);
-        return db.Execute(SearchCommandBuilder.ProfileAggregate(indexName, query, limited))
+        return SendResult(SearchGroup.ProfileAggregateFrame(LegacyContext, indexName, query, limited, null), ProfileAggregateCategory(query))
             .ToProfileAggregateResult(query);
     }
 
     /// <inheritdoc/>
     public Tuple<AggregationResult, ProfilingInformation> ProfileOnAggregate(string indexName, AggregationRequest query, bool limited = false)
-    {
-        SetDefaultDialectIfUnset(query);
-        return db.Execute(SearchCommandBuilder.ProfileAggregate(indexName, query, limited))
+        => SendResult(SearchGroup.ProfileAggregateFrame(LegacyContext, indexName, query, limited, null), ProfileAggregateCategory(query))
             .ParseProfileAggregateResult(query);
-    }
 
     /// <inheritdoc/>
     public Tuple<HybridSearchResult, ProfilingInformation> ProfileOnHybrid(string indexName, HybridSearchQuery query, IReadOnlyDictionary<string, object>? parameters = null, bool limited = false)
     {
-        var cmd = SearchCommandBuilder.ProfileHybrid(indexName, query, parameters, limited);
-        var scoreAlias = query.CombineScoreAlias;
-        return db.Execute(cmd).ParseProfileHybridResult(scoreAlias);
+        var (result, profile) = Result(Group.ProfileHybridAsync(indexName, query, parameters, limited));
+        return Tuple.Create(result, profile);
     }
 
     /// <inheritdoc/>
     public SearchResult Search(string indexName, Query q)
     {
         SetDefaultDialectIfUnset(q);
-        return db.Execute(SearchCommandBuilder.Search(indexName, q)).ToSearchResult(q);
+        return Result(Group.SearchAsync(indexName, q));
     }
 
     /// <inheritdoc/>
     public Dictionary<string, Dictionary<string, double>> SpellCheck(string indexName, string query, FTSpellCheckParams? spellCheckParams = null)
     {
         SetDefaultDialectIfUnset(spellCheckParams);
-        return db.Execute(SearchCommandBuilder.SpellCheck(indexName, query, spellCheckParams)).ToFtSpellCheckResult();
+        // with no parameters, the original sent no dialect at all
+        var group = spellCheckParams is null ? Group.WithDefaultDialect(null) : Group;
+        return Result(group.SpellCheckAsync(indexName, query, spellCheckParams));
     }
 
     /// <inheritdoc/>
     public long SugAdd(string key, string str, double score, bool increment = false, string? payload = null)
-    {
-        return db.Execute(SearchCommandBuilder.SugAdd(key, str, score, increment, payload)).ToLong();
-    }
-
+        => Result(Group.SugAddAsync(key, str, score, increment, payload));
 
     /// <inheritdoc/>
-    public bool SugDel(string key, string str)
-    {
-        return db.Execute(SearchCommandBuilder.SugDel(key, str)).ToString() == "1";
-    }
-
+    public bool SugDel(string key, string str) => Result(Group.SugDelAsync(key, str));
 
     /// <inheritdoc/>
     public List<string> SugGet(string key, string prefix, bool fuzzy = false, bool withPayloads = false, int? max = null)
-    {
-        return db.Execute(SearchCommandBuilder.SugGet(key, prefix, fuzzy, false, withPayloads, max)).ToStringList();
-    }
+        => SendResult(SearchGroup.SugGetFrame(LegacyContext, key, prefix, fuzzy, withScores: false, withPayloads, max), CommandCategories.ReadOnly).ToStringList();
 
     /// <inheritdoc/>
     public List<Tuple<string, double>> SugGetWithScores(string key, string prefix, bool fuzzy = false, bool withPayloads = false, int? max = null)
-    {
-        return db.Execute(SearchCommandBuilder.SugGet(key, prefix, fuzzy, true, withPayloads, max)).ToStringDoubleTupleList();
-    }
-
+        => SendResult(SearchGroup.SugGetFrame(LegacyContext, key, prefix, fuzzy, withScores: true, withPayloads, max), CommandCategories.ReadOnly).ToStringDoubleTupleList();
 
     /// <inheritdoc/>
-    public long SugLen(string key)
-    {
-        return db.Execute(SearchCommandBuilder.SugLen(key)).ToLong();
-    }
-
+    public long SugLen(string key) => Result(Group.SugLenAsync(key));
 
     /// <inheritdoc/>
-    public Dictionary<string, List<string>> SynDump(string indexName)
-    {
-        var resp = db.Execute(SearchCommandBuilder.SynDump(indexName)).ToArray();
-        var result = new Dictionary<string, List<string>>();
-        for (int i = 0; i < resp.Length; i += 2)
-        {
-            var term = resp[i].ToString();
-            var synonyms = (resp[i + 1]).ToArray().Select(x => x.ToString()).ToList(); // TODO: consider leave synonyms as RedisValue[]
-            result.Add(term, synonyms);
-        }
-        return result;
-    }
-
+    public Dictionary<string, List<string>> SynDump(string indexName) => ToLists(Result(Group.SynDumpAsync(indexName)));
 
     /// <inheritdoc/>
     public bool SynUpdate(string indexName, string synonymGroupId, bool skipInitialScan = false, params string[] terms)
-    {
-        return db.Execute(SearchCommandBuilder.SynUpdate(indexName, synonymGroupId, skipInitialScan, terms)).OKtoBoolean();
-    }
+        => True(Group.SynUpdateAsync(indexName, synonymGroupId, terms, skipInitialScan));
 
     /// <inheritdoc/>
-    public RedisResult[] TagVals(string indexName, string fieldName) => //TODO: consider return Set
-        db.Execute(SearchCommandBuilder.TagVals(indexName, fieldName)).ToArray();
-
+    public RedisResult[] TagVals(string indexName, string fieldName)
+        => SendResult(SearchGroup.TagValsFrame(LegacyContext, indexName, fieldName), CommandCategories.ReadOnly).ToArray();
 
     /// <inheritdoc/>
     public HybridSearchResult HybridSearch(string indexName, HybridSearchQuery query, IReadOnlyDictionary<string, object>? parameters = null)
-    {
-        query.Validate();
-        var args = query.GetArgs(indexName, parameters);
-        var scoreAlias = query.CombineScoreAlias;
-        return HybridSearchResult.Parse(db.Execute(query.Command, args), scoreAlias);
-    }
+        => Result(Group.HybridSearchAsync(indexName, query, parameters));
 }

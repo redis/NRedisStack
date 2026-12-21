@@ -3,14 +3,36 @@ using NRedisStack.Literals.Enums;
 using NRedisStack.DataTypes;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using static NRedisStack.RedisStackCommands.LegacyResults;
+using static NRedisStack.TimeSeriesGroup;
+
 namespace NRedisStack;
 
+/// <summary>
+/// The original synchronous time series surface, served from the <see cref="RespTimeSeries"/> group.
+/// </summary>
+/// <remarks>
+/// These methods send through a <b>blocking</b> context (<c>db.Context.Blocking()</c>), so every
+/// <see cref="ValueTask"/> comes back already completed and reading it is not a wait.
+/// </remarks>
 public class TimeSeriesCommands : TimeSeriesCommandsAsync, ITimeSeriesCommands
 {
-    readonly IDatabase _db;
+    private readonly IDatabase _db;
+    private readonly RespTimeSeries _blocking;
+
     public TimeSeriesCommands(IDatabase db) : base(db)
     {
         _db = db;
+        _blocking = db.Context.Blocking().TimeSeries;
+    }
+
+    private RespTimeSeries Group
+    {
+        get
+        {
+            _db.SetLibraryInfoOnce();
+            return _blocking;
+        }
     }
 
     #region Create
@@ -19,13 +41,11 @@ public class TimeSeriesCommands : TimeSeriesCommandsAsync, ITimeSeriesCommands
     [Obsolete("Please use the other method with TsCreateParams and check related builder TsCreateParamsBuilder to build parameters.")]
     public bool Create(string key, long? retentionTime = null, IReadOnlyCollection<TimeSeriesLabel>? labels = null, bool? uncompressed = null, long? chunkSizeBytes = null, TsDuplicatePolicy? duplicatePolicy = null)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.Create(key, retentionTime, labels,
-            uncompressed, chunkSizeBytes,
-            duplicatePolicy)).OKtoBoolean();
+        return True(Group.CreateAsync(key, retentionTime, Labels(labels), uncompressed, chunkSizeBytes, duplicatePolicy));
     }
 
     /// <inheritdoc/>
-    public bool Create(string key, TsCreateParams parameters) => _db.Execute(TimeSeriesCommandsBuilder.Create(key, parameters)).OKtoBoolean();
+    public bool Create(string key, TsCreateParams parameters) => True(Group.CreateAsync(key, parameters));
 
     #endregion
 
@@ -35,11 +55,11 @@ public class TimeSeriesCommands : TimeSeriesCommandsAsync, ITimeSeriesCommands
     [Obsolete("Please use the other method with TsAlterParams and check related builder TsAlterParamsBuilder to build parameters.")]
     public bool Alter(string key, long? retentionTime = null, long? chunkSizeBytes = null, TsDuplicatePolicy? duplicatePolicy = null, IReadOnlyCollection<TimeSeriesLabel>? labels = null)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.Alter(key, retentionTime, chunkSizeBytes, duplicatePolicy, labels)).OKtoBoolean();
+        return True(Group.AlterAsync(key, retentionTime, chunkSizeBytes, duplicatePolicy, LabelsOrNull(labels)));
     }
 
     /// <inheritdoc/>
-    public bool Alter(string key, TsAlterParams parameters) => _db.Execute(TimeSeriesCommandsBuilder.Alter(key, parameters)).OKtoBoolean();
+    public bool Alter(string key, TsAlterParams parameters) => True(Group.AlterAsync(key, parameters));
 
     /// <inheritdoc/>
     [Obsolete("Please use the other method with TsAddParams and check related builder TsAddParamsBuilder to build parameters.")]
@@ -47,45 +67,42 @@ public class TimeSeriesCommands : TimeSeriesCommandsAsync, ITimeSeriesCommands
         IReadOnlyCollection<TimeSeriesLabel>? labels = null, bool? uncompressed = null,
         long? chunkSizeBytes = null, TsDuplicatePolicy? duplicatePolicy = null)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.Add(key, timestamp, value, retentionTime, labels,
-            uncompressed, chunkSizeBytes, duplicatePolicy)).ToTimeStamp();
+        return Result(Group.AddAsync(key, timestamp, value, retentionTime, Labels(labels), uncompressed, chunkSizeBytes, duplicatePolicy));
     }
 
     /// <inheritdoc/>
-    public TimeStamp Add(string key, TsAddParams parameters) => _db.Execute(TimeSeriesCommandsBuilder.Add(key, parameters)).ToTimeStamp();
+    public TimeStamp Add(string key, TsAddParams parameters) => Result(Group.AddAsync(key, parameters));
 
     /// <inheritdoc/>
     public IReadOnlyList<TimeStamp> MAdd(IReadOnlyCollection<(string key, TimeStamp timestamp, double value)> sequence)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.MAdd(sequence)).ToTimeStampArray();
+        return AsList(Group.MAddAsync(ToSamples(sequence)));
     }
 
     /// <inheritdoc/>
     [Obsolete("Please use the other method with TsIncrByParams and check related builder TsIncryByParamsBuilder to build parameters.")]
     public TimeStamp IncrBy(string key, double value, TimeStamp? timestamp = null, long? retentionTime = null, IReadOnlyCollection<TimeSeriesLabel>? labels = null, bool? uncompressed = null, long? chunkSizeBytes = null)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.IncrBy(key, value, timestamp, retentionTime,
-            labels, uncompressed, chunkSizeBytes)).ToTimeStamp();
+        return Result(Group.IncrByAsync(key, value, timestamp, retentionTime, Labels(labels), uncompressed, chunkSizeBytes));
     }
 
     /// <inheritdoc/>
-    public TimeStamp IncrBy(string key, TsIncrByParams parameters) => _db.Execute(TimeSeriesCommandsBuilder.IncrBy(key, parameters)).ToTimeStamp();
+    public TimeStamp IncrBy(string key, TsIncrByParams parameters) => Result(Group.IncrByAsync(key, parameters));
 
     /// <inheritdoc/>
     [Obsolete("Please use the other method with TsDecrByParams and check related builder TsDecryByParamsBuilder to build parameters.")]
     public TimeStamp DecrBy(string key, double value, TimeStamp? timestamp = null, long? retentionTime = null, IReadOnlyCollection<TimeSeriesLabel>? labels = null, bool? uncompressed = null, long? chunkSizeBytes = null)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.DecrBy(key, value, timestamp, retentionTime,
-            labels, uncompressed, chunkSizeBytes)).ToTimeStamp();
+        return Result(Group.DecrByAsync(key, value, timestamp, retentionTime, Labels(labels), uncompressed, chunkSizeBytes));
     }
 
     /// <inheritdoc/>
-    public TimeStamp DecrBy(string key, TsDecrByParams parameters) => _db.Execute(TimeSeriesCommandsBuilder.DecrBy(key, parameters)).ToTimeStamp();
+    public TimeStamp DecrBy(string key, TsDecrByParams parameters) => Result(Group.DecrByAsync(key, parameters));
 
     /// <inheritdoc/>
     public long Del(string key, TimeStamp fromTimeStamp, TimeStamp toTimeStamp)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.Del(key, fromTimeStamp, toTimeStamp)).ToLong();
+        return Result(Group.DelAsync(key, fromTimeStamp, toTimeStamp));
     }
 
     #endregion
@@ -95,13 +112,13 @@ public class TimeSeriesCommands : TimeSeriesCommandsAsync, ITimeSeriesCommands
     /// <inheritdoc/>
     public bool CreateRule(string sourceKey, TimeSeriesRule rule, long alignTimestamp = 0)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.CreateRule(sourceKey, rule, alignTimestamp)).OKtoBoolean();
+        return True(Group.CreateRuleAsync(sourceKey, rule, alignTimestamp));
     }
 
     /// <inheritdoc/>
     public bool DeleteRule(string sourceKey, string destKey)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.DeleteRule(sourceKey, destKey)).OKtoBoolean();
+        return True(Group.DeleteRuleAsync(sourceKey, destKey));
     }
 
     #endregion
@@ -111,14 +128,14 @@ public class TimeSeriesCommands : TimeSeriesCommandsAsync, ITimeSeriesCommands
     /// <inheritdoc/>
     public TimeSeriesTuple? Get(string key, bool latest = false)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.Get(key, latest)).ToTimeSeriesTuple();
+        return Result(Group.GetAsync(key, latest));
     }
 
     /// <inheritdoc/>
     public IReadOnlyList<(string key, IReadOnlyList<TimeSeriesLabel> labels, TimeSeriesTuple value)> MGet(IReadOnlyCollection<string> filter, bool latest = false,
         bool? withLabels = null, IReadOnlyCollection<string>? selectedLabels = null)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.MGet(filter, latest, withLabels, selectedLabels)).ParseMGetResponse();
+        return AsList(Group.MGetAsync(Strings(filter), latest, withLabels == true, Strings(selectedLabels)));
     }
 
     /// <inheritdoc/>
@@ -136,10 +153,7 @@ public class TimeSeriesCommands : TimeSeriesCommandsAsync, ITimeSeriesCommands
         TsBucketTimestamps? bt = null,
         bool empty = false)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.Range(key, fromTimeStamp, toTimeStamp,
-            latest, filterByTs, filterByValue,
-            count, align, aggregation, timeBucket,
-            bt, empty)).ToTimeSeriesTupleArray();
+        return AsList(Group.RangeAsync(key, fromTimeStamp, toTimeStamp, latest, TimeStamps(filterByTs), filterByValue, count, align, aggregation, timeBucket, bt, empty));
     }
 
     /// <inheritdoc/>
@@ -201,10 +215,7 @@ public class TimeSeriesCommands : TimeSeriesCommandsAsync, ITimeSeriesCommands
         TsBucketTimestamps? bt = null,
         bool empty = false)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.RevRange(key, fromTimeStamp, toTimeStamp,
-            latest, filterByTs, filterByValue,
-            count, align, aggregation, timeBucket,
-            bt, empty)).ToTimeSeriesTupleArray();
+        return AsList(Group.RevRangeAsync(key, fromTimeStamp, toTimeStamp, latest, TimeStamps(filterByTs), filterByValue, count, align, aggregation, timeBucket, bt, empty));
     }
 
     /// <inheritdoc/>
@@ -268,11 +279,7 @@ public class TimeSeriesCommands : TimeSeriesCommandsAsync, ITimeSeriesCommands
         TsBucketTimestamps? bt = null,
         (string, TsReduce)? groupbyTuple = null)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.MRange(fromTimeStamp, toTimeStamp, filter,
-            flags, filterByTs, filterByValue,
-            selectLabels, count, align,
-            aggregation, timeBucket, bt,
-            groupbyTuple)).ParseMRangeResponse();
+        return AsList(Group.MRangeAsync(fromTimeStamp, toTimeStamp, Strings(filter), flags, TimeStamps(filterByTs), filterByValue, Strings(selectLabels), count, align, aggregation, timeBucket, bt, groupbyTuple));
     }
 
     /// <inheritdoc/>
@@ -294,11 +301,7 @@ public class TimeSeriesCommands : TimeSeriesCommandsAsync, ITimeSeriesCommands
         bool empty = false,
         (string, TsReduce)? groupbyTuple = null)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.MRange(fromTimeStamp, toTimeStamp, filter,
-            latest, filterByTs, filterByValue,
-            withLabels, selectLabels, count, align,
-            aggregation, timeBucket, bt, empty,
-            groupbyTuple)).ParseMRangeResponse();
+        return AsList(Group.MRangeAsync(fromTimeStamp, toTimeStamp, Strings(filter), ToRangeFlags(latest, withLabels, empty), TimeStamps(filterByTs), filterByValue, Strings(selectLabels), count, align, aggregation, timeBucket, bt, groupbyTuple));
     }
 
     /// <inheritdoc/>
@@ -370,11 +373,7 @@ public class TimeSeriesCommands : TimeSeriesCommandsAsync, ITimeSeriesCommands
         TsBucketTimestamps? bt = null,
         (string, TsReduce)? groupbyTuple = null)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.MRevRange(fromTimeStamp, toTimeStamp, filter,
-            flags, filterByTs, filterByValue,
-            selectLabels, count, align,
-            aggregation, timeBucket, bt,
-            groupbyTuple)).ParseMRangeResponse();
+        return AsList(Group.MRevRangeAsync(fromTimeStamp, toTimeStamp, Strings(filter), flags, TimeStamps(filterByTs), filterByValue, Strings(selectLabels), count, align, aggregation, timeBucket, bt, groupbyTuple));
     }
 
     /// <inheritdoc/>
@@ -396,11 +395,7 @@ public class TimeSeriesCommands : TimeSeriesCommandsAsync, ITimeSeriesCommands
         bool empty = false,
         (string, TsReduce)? groupbyTuple = null)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.MRevRange(fromTimeStamp, toTimeStamp, filter,
-            latest, filterByTs, filterByValue,
-            withLabels, selectLabels, count, align,
-            aggregation, timeBucket, bt, empty,
-            groupbyTuple)).ParseMRangeResponse();
+        return AsList(Group.MRevRangeAsync(fromTimeStamp, toTimeStamp, Strings(filter), ToRangeFlags(latest, withLabels, empty), TimeStamps(filterByTs), filterByValue, Strings(selectLabels), count, align, aggregation, timeBucket, bt, groupbyTuple));
     }
 
     /// <inheritdoc/>
@@ -462,25 +457,25 @@ public class TimeSeriesCommands : TimeSeriesCommandsAsync, ITimeSeriesCommands
     /// <inheritdoc/>
     public TimeSeriesInformation Info(string key, bool debug = false)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.Info(key, debug)).ToTimeSeriesInfo();
+        return Result(Group.InfoAsync(key, debug));
     }
 
     /// <inheritdoc/>
     public IReadOnlyList<string> QueryIndex(IReadOnlyCollection<string> filter)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.QueryIndex(filter)).ToStringList();
+        return AsList(Group.QueryIndexAsync(Strings(filter)));
     }
 
     /// <inheritdoc/>
     public IReadOnlyList<string> QueryLabelNames(IReadOnlyCollection<string>? filter = null)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.QueryLabelNames(filter)).ToStringList();
+        return AsList(Group.QueryLabelNamesAsync(Strings(filter)));
     }
 
     /// <inheritdoc/>
     public IReadOnlyList<string> QueryLabelValues(string label, IReadOnlyCollection<string>? filter = null)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.QueryLabelValues(label, filter)).ToStringList();
+        return AsList(Group.QueryLabelValuesAsync(label, Strings(filter)));
     }
 
     /// <inheritdoc/>
@@ -497,8 +492,7 @@ public class TimeSeriesCommands : TimeSeriesCommandsAsync, ITimeSeriesCommands
         long? timeBucket = null,
         TsBucketTimestamps? bt = null)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.NRange(keys, fromTimeStamp, toTimeStamp, flags, filterByTs,
-            filterByValue, count, align, aggregations, timeBucket, bt)).ToTimeSeriesPivotRowArray();
+        return AsList(Group.NRangeAsync(Keys(keys), fromTimeStamp, toTimeStamp, flags, TimeStamps(filterByTs), filterByValue, count, align, Aggregations(aggregations), timeBucket, bt));
     }
 
     /// <inheritdoc/>
@@ -515,14 +509,13 @@ public class TimeSeriesCommands : TimeSeriesCommandsAsync, ITimeSeriesCommands
         long? timeBucket = null,
         TsBucketTimestamps? bt = null)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.NRevRange(keys, fromTimeStamp, toTimeStamp, flags, filterByTs,
-            filterByValue, count, align, aggregations, timeBucket, bt)).ToTimeSeriesPivotRowArray();
+        return AsList(Group.NRevRangeAsync(Keys(keys), fromTimeStamp, toTimeStamp, flags, TimeStamps(filterByTs), filterByValue, count, align, Aggregations(aggregations), timeBucket, bt));
     }
 
     /// <inheritdoc/>
     public IReadOnlyList<TimeSeriesTuple> Read(string key, TimeStamp timestamp, long? maxCount = null)
     {
-        return _db.Execute(TimeSeriesCommandsBuilder.Read(key, timestamp, maxCount)).ToTimeSeriesTupleArray();
+        return AsList(Group.ReadAsync(key, timestamp, maxCount));
     }
 
     /// <inheritdoc/>

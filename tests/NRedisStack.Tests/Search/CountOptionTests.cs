@@ -1,3 +1,4 @@
+#pragma warning disable CS0618 // the obsolete builders are still tested: they render the group's request
 using NRedisStack.Search;
 using NRedisStack.Search.Aggregation;
 using Xunit;
@@ -14,8 +15,8 @@ public class CountOptionTests
     private static string[] SearchArgs(Query query) =>
         SearchCommandBuilder.Search("idx", query).Args.Select(arg => arg.ToString()!).ToArray();
 
-    private static object[] AggregateArgs(AggregationRequest request) =>
-        SearchCommandBuilder.Aggregate("idx", request).Args.Skip(1).ToArray();
+    private static string[] AggregateArgs(AggregationRequest request) =>
+        BuilderArgs.Wire(SearchCommandBuilder.Aggregate("idx", request).Args.Skip(1));
 
     [Fact]
     public void QuerySendsNoCountOptionByDefault()
@@ -70,7 +71,7 @@ public class CountOptionTests
             "SORTBY", 2, "@n", "ASC", "MAX", 10
         ];
 
-        Assert.Equal(expected, AggregateArgs(request));
+        Assert.Equal(BuilderArgs.Wire(expected), AggregateArgs(request));
     }
 
     [Fact]
@@ -83,7 +84,7 @@ public class CountOptionTests
 
         object[] expected = ["*", "WITHCOUNT", "SORTBY", 2, "@n", "ASC"];
 
-        Assert.Equal(expected, AggregateArgs(request));
+        Assert.Equal(BuilderArgs.Wire(expected), AggregateArgs(request));
     }
 
     [Fact]
@@ -96,7 +97,7 @@ public class CountOptionTests
 
         object[] expected = ["*", "SORTBY", 2, "@n", "ASC"];
 
-        Assert.Equal(expected, AggregateArgs(request));
+        Assert.Equal(BuilderArgs.Wire(expected), AggregateArgs(request));
     }
 
     [Fact]
@@ -107,11 +108,11 @@ public class CountOptionTests
 
         request.WithCount(null);
         object[] cleared = ["*"];
-        Assert.Equal(cleared, AggregateArgs(request));
+        Assert.Equal(BuilderArgs.Wire(cleared), AggregateArgs(request));
 
         request.WithCount();
         object[] counted = ["*", "WITHCOUNT"];
-        Assert.Equal(counted, AggregateArgs(request));
+        Assert.Equal(BuilderArgs.Wire(counted), AggregateArgs(request));
     }
 
     [Fact]
@@ -123,6 +124,6 @@ public class CountOptionTests
 
         object[] expected = ["*", "WITHOUTCOUNT", "VERBATIM"];
 
-        Assert.Equal(expected, AggregateArgs(request));
+        Assert.Equal(BuilderArgs.Wire(expected), AggregateArgs(request));
     }
 }

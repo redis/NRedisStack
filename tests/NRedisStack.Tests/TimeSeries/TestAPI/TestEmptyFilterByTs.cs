@@ -5,6 +5,8 @@ using Xunit;
 
 namespace NRedisStack.Tests.TimeSeries.TestAPI;
 
+#pragma warning disable CS0618 // the obsolete argument-list helpers remain supported
+
 public class TestEmptyFilterByTs
 {
     [Fact]

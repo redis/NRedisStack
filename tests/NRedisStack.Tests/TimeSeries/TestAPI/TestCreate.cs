@@ -132,9 +132,11 @@ public class TestCreate(EndpointsFixture endpointsFixture) : AbstractNRedisStack
             .AddRetentionTime(5000)
             .AddUncompressed(true).build();
 
+#pragma warning disable CS0618 // the obsolete builder reads back the group's frame
         var command = TimeSeriesCommandsBuilder.Create(key, parameters);
-        var expectedArgs = new object[] { (RedisKey)key, "RETENTION", 5000L, "CHUNK_SIZE", 1000L, "LABELS", "key", "value", "UNCOMPRESSED", "DUPLICATE_POLICY", "FIRST", "IGNORE", 11L, 12L };
-        Assert.Equal(expectedArgs, command.Args);
+        // LABELS goes last: the server reads every argument after it as a label name/value pair
+        var expectedArgs = new object[] { key, "RETENTION", "5000", "UNCOMPRESSED", "CHUNK_SIZE", "1000", "DUPLICATE_POLICY", "FIRST", "IGNORE", "11", "12", "LABELS", "key", "value" };
+        Assert.Equal(expectedArgs.Select(x => x.ToString()), command.Args.Select(x => x.ToString()));
 
         parameters = new TsCreateParamsBuilder()
             .AddChunkSizeBytes(1000)
@@ -145,8 +147,8 @@ public class TestCreate(EndpointsFixture endpointsFixture) : AbstractNRedisStack
             .AddUncompressed(false).build();
 
         command = TimeSeriesCommandsBuilder.Create(key, parameters);
-        expectedArgs = [(RedisKey)key, "RETENTION", 5000L, "CHUNK_SIZE", 1000L, "LABELS", "key", "value", "COMPRESSED", "DUPLICATE_POLICY", "FIRST", "IGNORE", 11L, 12L
-        ];
-        Assert.Equal(expectedArgs, command.Args);
+#pragma warning restore CS0618
+        expectedArgs = [key, "RETENTION", "5000", "COMPRESSED", "CHUNK_SIZE", "1000", "DUPLICATE_POLICY", "FIRST", "IGNORE", "11", "12", "LABELS", "key", "value"];
+        Assert.Equal(expectedArgs.Select(x => x.ToString()), command.Args.Select(x => x.ToString()));
     }
 }

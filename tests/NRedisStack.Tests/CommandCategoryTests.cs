@@ -5,6 +5,9 @@ using NRedisStack.Search;
 using StackExchange.Redis;
 using Xunit;
 
+// the builders are obsolete, superseded by the command groups; their categories still need pinning while they ship
+#pragma warning disable CS0618
+
 namespace NRedisStack.Tests;
 
 /// <summary>
@@ -66,9 +69,7 @@ public class CommandCategoryTests
     [Fact]
     public void UncategorizedCommandsReportNone()
     {
-#pragma warning disable CS0618 // exercising the obsolete, uncategorized ctor is the point
         var command = new SerializedCommand("FT.SEARCH", "idx", "*");
-#pragma warning restore CS0618
         Assert.Equal(CommandFlags.None, command.CommandCategory);
     }
 
@@ -188,8 +189,8 @@ public class CommandCategoryTests
         },
     };
 
-    // goes via TsAddParamsBuilder, i.e. the path that flattens to an argument list before the command
-    // builder sees it - the reason the category has to be resolved and carried on TsAddParams
+    // goes via TsAddParamsBuilder, i.e. the path where the options are captured before the command builder
+    // sees them - the reason the category has to be resolved and carried on TsAddParams
     private static SerializedCommand TsAdd(TimeStamp timestamp, TsDuplicatePolicy? policy)
     {
         var builder = new TsAddParamsBuilder().AddTimestamp(timestamp).AddValue(1d);

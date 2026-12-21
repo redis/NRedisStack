@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using NRedisStack.Core;
 using NRedisStack.RedisStackCommands;
 using StackExchange.Redis;
@@ -6,13 +7,20 @@ namespace NRedisStack;
 
 public static class Auxiliary
 {
-    private static string? _libraryName = $"NRedisStack(.NET_v{Environment.Version})";
-    private static bool _setInfo = true;
+    // multiplexers whose owner asked, via GetDatabase(null), for NRedisStack not to report itself
+    private static ConditionalWeakTable<IConnectionMultiplexer, object> _optedOut = new();
+
+    /// <summary>Forget every <see cref="GetDatabase(ConnectionMultiplexer, string?)"/> opt-out.</summary>
+    /// <remarks>
+    /// NRedisStack reports itself per connection now, not once per process, so there is nothing else to reset: a
+    /// new connection reports itself on its first NRedisStack command.
+    /// </remarks>
     public static void ResetInfoDefaults()
     {
-        _setInfo = true;
-        _libraryName = $"NRedisStack(.NET_v{Environment.Version})";
+        _optedOut = new();
+        Volatile.Write(ref _anyOptedOut, false);
     }
+
     public static List<object> MergeArgs(RedisKey key, params RedisValue[] items)
     {
         var args = new List<object>(items.Length + 1) { key };
@@ -34,84 +42,61 @@ public static class Auxiliary
         return args.ToArray();
     }
 
-    // TODO: add all the signatures of GetDatabase
+    /// <summary>Get a database, choosing how NRedisStack identifies itself on this connection.</summary>
+    /// <param name="redis">The connection.</param>
+    /// <param name="LibraryName">
+    /// A name for your own library or application, reported after NRedisStack's
+    /// (<c>lib-name SE.Redis/NRedisStack-YourName</c>); or <see langword="null"/> for NRedisStack not to report
+    /// itself on this connection at all, which has to happen before its first NRedisStack command.
+    /// </param>
+    /// <remarks>
+    /// To report nothing at all, StackExchange.Redis included, set <see cref="ConfigurationOptions.SetClientLibrary"/>
+    /// to <see langword="false"/> instead.
+    /// </remarks>
     public static IDatabase GetDatabase(this ConnectionMultiplexer redis,
         string? LibraryName)
     {
-        var _db = redis.GetDatabase();
         if (LibraryName == null) // the user wants to disable the library name and version sending
-            _setInfo = false;
+        {
+            _optedOut.GetValue(redis, static _ => _optedOut); // too late if already told; see the param docs
+            Volatile.Write(ref _anyOptedOut, true);
+        }
+        else // the user set their own library name
+        {
+            redis.AddLibraryNameSuffix(LibraryName);
+        }
 
-        else // the user set his own the library name
-            _libraryName = $"NRedisStack({LibraryName};.NET_v{Environment.Version})";
-
-        return _db;
+        return redis.GetDatabase();
     }
 
     /// <summary>
-    /// Announce the library name/version on first use, once per process.
+    /// Report NRedisStack, name and version, on the connection behind <paramref name="db"/>.
     /// </summary>
     /// <remarks>
-    /// This takes <see cref="IDatabaseAsync"/> rather than <see cref="IDatabase"/> deliberately: an async-only
-    /// database (such as the retry wrapper from <c>WithRetry</c>) does not implement <see cref="IDatabase"/>, so
-    /// demanding the sync interface here would make every async command fail. The two commands are issued
-    /// fire-and-forget - they are enqueued ahead of the command that triggered this, and overlapped
-    /// fire-and-forget is well-defined - so nothing has to be awaited, and no batch is needed to group them.
+    /// StackExchange.Redis does the work (<see cref="RespConnectionExtensions.TryAddLibrary"/>): every connection of
+    /// the multiplexer is told, including later ones and reconnects, and NRedisStack is reported beside
+    /// StackExchange.Redis rather than in place of it (<c>SE.Redis/NRedisStack</c>, <c>4.0.0/1.2.0</c>). After the
+    /// first call this is a lock-free lookup, so it is made on every command; and as nothing is sent from here, it
+    /// is as safe in a batch or transaction as anywhere. Nothing here holds the multiplexer.
     /// </remarks>
     internal static void SetLibraryInfoOnce(this IDatabaseAsync db)
     {
-        if (!_setInfo) return;
-
-        // ...but never through a transaction or batch: commands there are not sent immediately, they are
-        // queued into the caller's MULTI/EXEC or batch, so we would be quietly changing what their
-        // transaction/batch contains - and if a batch is never executed, clearing the latch would mean the
-        // library name is never announced at all. (Nothing queued in a transaction or batch can be waited on
-        // before Execute without deadlocking; fire-and-forget dodges the wait, not the queueing.) The latch
-        // is deliberately left set, so the next command outside a transaction or batch announces instead.
-        //
-        // Tested at the async level to match the parameter: ITransaction : ITransactionAsync, so this covers
-        // the sync-capable transaction as well as the async-only one that CreateTransaction() hands back on a
-        // retry-wrapped database, alongside IBatch. (None of them is an IDatabase, which is why the cast this
-        // replaced could not work for any of them.)
-        if (db is ITransactionAsync or IBatch) return;
-
-        _setInfo = false; // one attempt only, successful or not
-        var libraryName = _libraryName;
-        if (libraryName == null) return;
-
+        // the opt-out table is only consulted once someone has opted out, which is rare
+        var muxer = db.Multiplexer;
+        if (muxer is null || (Volatile.Read(ref _anyOptedOut) && _optedOut.TryGetValue(muxer, out _))) return;
         try
         {
-            Observe(db.ClientSetInfoAsync(SetInfoAttr.LibraryName, libraryName, CommandFlags.FireAndForget));
-            Observe(db.ClientSetInfoAsync(SetInfoAttr.LibraryVersion, GetNRedisStackVersion(), CommandFlags.FireAndForget));
+            muxer.TryAddLibrary(Library); // after the first, a lookup of this instance
         }
         catch
         {
             // reporting who we are is never worth failing the caller's command over
         }
-
-        static void Observe(Task pending)
-        {
-            // fire-and-forget should already have completed, on this thread, with nothing to observe;
-            // anything else is unexpected enough to be worth consuming, so that a failure cannot resurface
-            // later as an unobserved task exception unrelated to anything the caller did
-            if (!pending.IsCompletedSuccessfully)
-            {
-                _ = Awaited(pending);
-            }
-        }
-
-        static async Task Awaited(Task pending)
-        {
-            try
-            {
-                await pending.ConfigureAwait(false);
-            }
-            catch
-            {
-                // as above: best-effort
-            }
-        }
     }
+
+    // cleaned up once, by StackExchange.Redis; the version as NRedisStack has always reported it (major.minor.build)
+    private static readonly ClientLibrary Library = new("NRedisStack", GetNRedisStackVersion());
+    private static bool _anyOptedOut;
 
     internal static void ThrowIfDeferred(this IDatabaseAsync db, string methodName)
     {

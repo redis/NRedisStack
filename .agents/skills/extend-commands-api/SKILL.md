@@ -237,8 +237,11 @@ backward-compatibly: new get-only property, default for older servers (CMS used
 **D. New core (non-module) command.** First check StackExchange.Redis: if
 `IDatabase` already has it (or will, in the referenced SE.Redis version),
 NRedisStack does not wrap it - report that instead of duplicating it.
-NRedisStack only covers core gaps (blocking pops, `XREAD`/`XREADGROUP` blocking,
-`CLIENT SETINFO`). Those are `public static` **extension methods on
+NRedisStack only covers core gaps (`CLIENT SETINFO`). The blocking pops and
+blocking stream reads are StackExchange.Redis's now (`db.Lists.BlockingLeftPopAsync`
+and the rest, on a leased connection); NRedisStack's `BLPop`/`XRead`/... are
+`[Obsolete]` forwards to them, and new blocking core commands go there, not here.
+The core gaps are `public static` **extension methods on
 `IDatabase`** in `CoreCommands/CoreCommands.cs` + `CoreCommandsAsync.cs` (no
 interface; XML docs go on the methods), built in `CoreCommandBuilder.cs`, with
 literals in `CoreCommands/Literals/` (`RedisCoreCommands`, `CoreArgs`), types in
@@ -277,8 +280,13 @@ lands on a random primary (`-MOVED`; DEBUG builds set `NoRedirect` to surface
 it). Index names, filters and other non-key names stay `string`. Keyless
 fan-out commands are routed by the server/coordinator; node-bound follow-ups
 (cursors) are pinned via `IServer` (see `SearchCommandsAsync`). Blocking forms
-(`BLOCK`) cannot be issued on the shared multiplexer (cf. `TS.READ`, which
-builds only the immediate form).
+(`BLOCK`) never go on the shared connection: they get their own method, named
+`Blocking...Async`, that leases a connection from StackExchange.Redis for the call
+(`new RespDatabaseContext(context).LeaseConnectionAsync(key, ...)`) and sends the
+rendered frame there - see `TimeSeries.BlockingReadAsync` (`TS.READ ... BLOCK`) and
+StackExchange.Redis's `docs/Extending.md`. Validate before rendering, render
+before leasing, refuse `FireAndForget`, render the wait with `{timeout:msblock}` /
+`{timeout:sblock}`, and gate it behind `[Experimental]` while SE.Redis's SER104 is.
 
 **Naming and types.** Namespace `NRedisStack` for interfaces, impls and
 builders; `NRedisStack.<Module>.Literals` (TS/TDIGEST use `NRedisStack.Literals`)

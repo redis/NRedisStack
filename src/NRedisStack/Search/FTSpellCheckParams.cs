@@ -58,6 +58,30 @@ public class FTSpellCheckParams : IDialectAwareParam
         return args;
     }
 
+    /// <summary>
+    /// Adds these options to <paramref name="target"/>, as <see cref="SerializeRedisArgs"/> does, but without
+    /// accumulating them in this object, so the same options can be sent more than once.
+    /// </summary>
+    internal void AddArgsTo(List<object> target, int? defaultDialect)
+    {
+        if ((dialect ?? defaultDialect) is { } effectiveDialect)
+        {
+            target.Add(SearchArgs.DIALECT);
+            target.Add(effectiveDialect);
+        }
+        foreach (var term in terms)
+        {
+            target.Add(SearchArgs.TERMS);
+            target.Add(term.Value);
+            target.Add(term.Key);
+        }
+        if (distance != null)
+        {
+            target.Add(SearchArgs.DISTANCE);
+            target.Add(distance);
+        }
+    }
+
     public void SerializeRedisArgs()
     {
         if (dialect != null)

@@ -1,28 +1,41 @@
 using NRedisStack.RedisStackCommands;
 using StackExchange.Redis;
-using NRedisStack.Bloom.Literals;
+using static NRedisStack.BloomGroup;
+
 namespace NRedisStack;
 
+/// <summary>
+/// The Bloom filter commands as <see cref="SerializedCommand"/> values.
+/// </summary>
+/// <remarks>
+/// Superseded by the <c>db.Bloom</c> command group. Each builder renders the group's own request and reads it
+/// back (see <see cref="LegacyCommand"/>), so what it describes is exactly what the group sends.
+/// </remarks>
+[Obsolete("The command builders are superseded by the command groups (db.Bloom); they will be removed in a future version.")]
 public static class BloomCommandBuilder
 {
     public static SerializedCommand Add(RedisKey key, RedisValue item)
     {
-        return new(CommandCategories.WriteChecked, BF.ADD, key, item);
+        var frame = AddFrame(LegacyCommand.Context, key, item);
+        return LegacyCommand.From(CommandCategories.WriteChecked, ref frame);
     }
 
     public static SerializedCommand Card(RedisKey key)
     {
-        return new(CommandCategories.ReadOnly, BF.CARD, key);
+        var frame = CardFrame(LegacyCommand.Context, key);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand Exists(RedisKey key, RedisValue item)
     {
-        return new(CommandCategories.ReadOnly, BF.EXISTS, key, item);
+        var frame = ExistsFrame(LegacyCommand.Context, key, item);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand Info(RedisKey key)
     {
-        return new(CommandCategories.ReadOnly, BF.INFO, key);
+        var frame = InfoFrame(LegacyCommand.Context, key);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand Insert(RedisKey key, RedisValue[] items, int? capacity = null,
@@ -32,14 +45,14 @@ public static class BloomCommandBuilder
         if (items.Length < 1)
             throw new ArgumentOutOfRangeException(nameof(items));
 
-        var args = BloomAux.BuildInsertArgs(key, items, capacity, error, expansion, nocreate, nonscaling);
-
-        return new(CommandCategories.WriteChecked, BF.INSERT, args);
+        var frame = InsertFrame(LegacyCommand.Context, key, items, capacity, error, expansion, nocreate, nonscaling);
+        return LegacyCommand.From(CommandCategories.WriteChecked, ref frame);
     }
 
     public static SerializedCommand LoadChunk(RedisKey key, long iterator, Byte[] data)
     {
-        return new(CommandCategories.WriteAccumulating, BF.LOADCHUNK, key, iterator, data);
+        var frame = LoadChunkFrame(LegacyCommand.Context, key, iterator, data);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand MAdd(RedisKey key, params RedisValue[] items)
@@ -47,10 +60,8 @@ public static class BloomCommandBuilder
         if (items.Length < 1)
             throw new ArgumentOutOfRangeException(nameof(items));
 
-        List<object> args = [key];
-        args.AddRange(items.Cast<object>());
-
-        return new(CommandCategories.WriteChecked, BF.MADD, args);
+        var frame = MAddFrame(LegacyCommand.Context, key, items);
+        return LegacyCommand.From(CommandCategories.WriteChecked, ref frame);
     }
 
     public static SerializedCommand MExists(RedisKey key, RedisValue[] items)
@@ -58,34 +69,20 @@ public static class BloomCommandBuilder
         if (items.Length < 1)
             throw new ArgumentOutOfRangeException(nameof(items));
 
-        List<object> args = [key];
-        args.AddRange(items.Cast<object>());
-
-        return new(CommandCategories.ReadOnly, BF.MEXISTS, args);
-
+        var frame = MExistsFrame(LegacyCommand.Context, key, items);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand Reserve(RedisKey key, double errorRate, long capacity,
         int? expansion = null, bool nonscaling = false)
     {
-        List<object> args = [key, errorRate, capacity];
-
-        if (expansion != null)
-        {
-            args.Add(BloomArgs.EXPANSION);
-            args.Add(expansion);
-        }
-
-        if (nonscaling)
-        {
-            args.Add(BloomArgs.NONSCALING);
-        }
-
-        return new(CommandCategories.WriteAccumulating, BF.RESERVE, args);
+        var frame = ReserveFrame(LegacyCommand.Context, key, errorRate, capacity, expansion, nonscaling);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand ScanDump(RedisKey key, long iterator)
     {
-        return new(CommandCategories.ReadOnly | CommandCategories.ServerSpecific, BF.SCANDUMP, key, iterator);
+        var frame = ScanDumpFrame(LegacyCommand.Context, key, iterator);
+        return LegacyCommand.From(CommandCategories.ReadOnly | CommandCategories.ServerSpecific, ref frame);
     }
 }

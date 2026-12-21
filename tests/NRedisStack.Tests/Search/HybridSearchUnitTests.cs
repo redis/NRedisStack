@@ -1,3 +1,4 @@
+#pragma warning disable CS0618 // the obsolete builders are still tested: they render the group's request
 using System.Buffers;
 using System.Diagnostics;
 using NRedisStack.RedisStackCommands;
@@ -944,7 +945,7 @@ public class HybridSearchUnitTests(ITestOutputHelper log)
         object[] expected = limited
             ? [Index, "HYBRID", "LIMITED", "QUERY", "SEARCH", "$s", "VSIM", "@field", "$v", "PARAMS", 4, "s", "hello", "v", SomeRandomDataHere.AsRedisValue()]
             : [Index, "HYBRID", "QUERY", "SEARCH", "$s", "VSIM", "@field", "$v", "PARAMS", 4, "s", "hello", "v", SomeRandomDataHere.AsRedisValue()];
-        Assert.Equal(expected, cmd.Args);
+        Assert.Equal(BuilderArgs.Wire(expected), BuilderArgs.Wire(cmd.Args));
 
         // Building profile args freezes the query just like GetArgs
         Assert.Throws<InvalidOperationException>(() => query.Limit(0, 5));

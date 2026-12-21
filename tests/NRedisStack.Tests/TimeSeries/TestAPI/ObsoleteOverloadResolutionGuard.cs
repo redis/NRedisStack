@@ -53,6 +53,9 @@ internal static class ObsoleteOverloadResolutionGuard
         _ = db.TS().MRangeAsync("-", "+", Filter, filterByValue: (42, 42));
     }
 
+    // the builder class as a whole is [Obsolete("...")] (CS0618), which is suppressed here; the hidden overloads
+    // are bare [Obsolete] (CS0612), which is not - so binding to one of those still fails the build
+#pragma warning disable CS0618
     public static void Builder()
     {
         _ = TimeSeriesCommandsBuilder.Range("k", "-", "+", filterByValue: (42, 42));
@@ -60,4 +63,5 @@ internal static class ObsoleteOverloadResolutionGuard
         _ = TimeSeriesCommandsBuilder.MRange("-", "+", Filter, filterByValue: (42, 42));
         _ = TimeSeriesCommandsBuilder.MRevRange("-", "+", Filter, filterByValue: (42, 42));
     }
+#pragma warning restore CS0618
 }

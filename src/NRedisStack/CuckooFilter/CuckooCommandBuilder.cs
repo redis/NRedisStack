@@ -1,40 +1,53 @@
-using NRedisStack.CuckooFilter.Literals;
 using NRedisStack.RedisStackCommands;
 using StackExchange.Redis;
+using static NRedisStack.CuckooGroup;
+
 namespace NRedisStack;
 
+/// <summary>
+/// The Cuckoo filter commands as <see cref="SerializedCommand"/> values.
+/// </summary>
+/// <remarks>
+/// Superseded by the <c>db.Cuckoo</c> command group. Each builder renders the group's own request and reads it
+/// back (see <see cref="LegacyCommand"/>), so what it describes is exactly what the group sends.
+/// </remarks>
+[Obsolete("The command builders are superseded by the command groups (db.Cuckoo); they will be removed in a future version.")]
 public static class CuckooCommandBuilder
 {
-
     public static SerializedCommand Add(RedisKey key, RedisValue item)
     {
-        return new(CommandCategories.WriteAccumulating, CF.ADD, key, item);
+        var frame = AddFrame(LegacyCommand.Context, key, item);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand AddNX(RedisKey key, RedisValue item)
     {
-        return new(CommandCategories.WriteChecked, CF.ADDNX, key, item);
+        var frame = AddNXFrame(LegacyCommand.Context, key, item);
+        return LegacyCommand.From(CommandCategories.WriteChecked, ref frame);
     }
 
     public static SerializedCommand Count(RedisKey key, RedisValue item)
     {
-        return new(CommandCategories.ReadOnly, CF.COUNT, key, item);
+        var frame = CountFrame(LegacyCommand.Context, key, item);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand Del(RedisKey key, RedisValue item)
     {
-        return new(CommandCategories.WriteAccumulating, CF.DEL, key, item);
+        var frame = DelFrame(LegacyCommand.Context, key, item);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand Exists(RedisKey key, RedisValue item)
     {
-        return new(CommandCategories.ReadOnly, CF.EXISTS, key, item);
+        var frame = ExistsFrame(LegacyCommand.Context, key, item);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand Info(RedisKey key)
     {
-        var info = new SerializedCommand(CommandCategories.ReadOnly, CF.INFO, key);
-        return info;
+        var frame = InfoFrame(LegacyCommand.Context, key);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand Insert(RedisKey key, RedisValue[] items, int? capacity = null, bool nocreate = false)
@@ -42,26 +55,8 @@ public static class CuckooCommandBuilder
         if (items.Length < 1)
             throw new ArgumentOutOfRangeException(nameof(items));
 
-        List<object> args = [key];
-
-        if (capacity != null)
-        {
-            args.Add(CuckooArgs.CAPACITY);
-            args.Add(capacity);
-        }
-
-        if (nocreate)
-        {
-            args.Add(CuckooArgs.NOCREATE);
-        }
-
-        args.Add(CuckooArgs.ITEMS);
-        foreach (var item in items)
-        {
-            args.Add(item);
-        }
-
-        return new(CommandCategories.WriteAccumulating, CF.INSERT, args);
+        var frame = InsertFrame(LegacyCommand.Context, key, items, capacity, nocreate);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand InsertNX(RedisKey key, RedisValue[] items, int? capacity = null, bool nocreate = false)
@@ -69,31 +64,14 @@ public static class CuckooCommandBuilder
         if (items.Length < 1)
             throw new ArgumentOutOfRangeException(nameof(items));
 
-        List<object> args = [key];
-
-        if (capacity != null)
-        {
-            args.Add(CuckooArgs.CAPACITY);
-            args.Add(capacity);
-        }
-
-        if (nocreate)
-        {
-            args.Add(CuckooArgs.NOCREATE);
-        }
-
-        args.Add(CuckooArgs.ITEMS);
-        foreach (var item in items)
-        {
-            args.Add(item);
-        }
-
-        return new(CommandCategories.WriteChecked, CF.INSERTNX, args);
+        var frame = InsertNXFrame(LegacyCommand.Context, key, items, capacity, nocreate);
+        return LegacyCommand.From(CommandCategories.WriteChecked, ref frame);
     }
 
     public static SerializedCommand LoadChunk(RedisKey key, long iterator, Byte[] data)
     {
-        return new(CommandCategories.WriteAccumulating, CF.LOADCHUNK, key, iterator, data);
+        var frame = LoadChunkFrame(LegacyCommand.Context, key, iterator, data);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand MExists(RedisKey key, params RedisValue[] items)
@@ -101,44 +79,20 @@ public static class CuckooCommandBuilder
         if (items.Length < 1)
             throw new ArgumentOutOfRangeException(nameof(items));
 
-        List<object> args = [key];
-
-        foreach (var item in items)
-        {
-            args.Add(item);
-        }
-
-        return new(CommandCategories.ReadOnly, CF.MEXISTS, args);
+        var frame = MExistsFrame(LegacyCommand.Context, key, items);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand Reserve(RedisKey key, long capacity,
         long? bucketSize = null, int? maxIterations = null, int? expansion = null)
     {
-        List<object> args = [key, capacity];
-
-        if (bucketSize != null)
-        {
-            args.Add(CuckooArgs.BUCKETSIZE);
-            args.Add(bucketSize);
-        }
-
-        if (maxIterations != null)
-        {
-            args.Add(CuckooArgs.MAXITERATIONS);
-            args.Add(maxIterations);
-        }
-
-        if (expansion != null)
-        {
-            args.Add(CuckooArgs.EXPANSION);
-            args.Add(expansion);
-        }
-
-        return new(CommandCategories.WriteAccumulating, CF.RESERVE, args);
+        var frame = ReserveFrame(LegacyCommand.Context, key, capacity, bucketSize, maxIterations, expansion);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand ScanDump(RedisKey key, long iterator)
     {
-        return new(CommandCategories.ReadOnly | CommandCategories.ServerSpecific, CF.SCANDUMP, key, iterator);
+        var frame = ScanDumpFrame(LegacyCommand.Context, key, iterator);
+        return LegacyCommand.From(CommandCategories.ReadOnly | CommandCategories.ServerSpecific, ref frame);
     }
 }

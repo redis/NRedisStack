@@ -43,10 +43,20 @@ public class BloomTests : AbstractNRedisStackTest, IDisposable
     [Fact]
     public void TestReserveWithExpansionArgs()
     {
+        using var frame = BloomGroup.ReserveFrame(new RespContext(), key, 0.01, 1000, expansion: 4, nonScaling: false);
+        Assert.Equal(["BF.RESERVE", key, "0.01", "1000", "EXPANSION", "4"], (string[]?)new TestHarness().Read(frame.Span));
+    }
+
+    [Fact]
+    public void TestReserveWithExpansionArgsLegacy()
+    {
+#pragma warning disable CS0618 // the obsolete builder reads back the group's frame
         var command = BloomCommandBuilder.Reserve(key, 0.01, 1000, expansion: 4);
+#pragma warning restore CS0618
 
         Assert.Equal("BF.RESERVE", command.Command);
-        Assert.Equal(new object[] { (RedisKey)key, 0.01, 1000L, "EXPANSION", 4 }, command.Args);
+        Assert.Equal((RedisKey)key, command.Args[0]);
+        Assert.Equal([key, "0.01", "1000", "EXPANSION", "4"], command.Args.Select(a => a.ToString()));
     }
 
     // The server only finds EXPANSION by its keyword and silently ignores a stray value, so the args test above

@@ -11,6 +11,13 @@ using System.Text;
 
 namespace NRedisStack;
 
+/// <summary>
+/// Builds time series argument lists.
+/// </summary>
+/// <remarks>
+/// Superseded by the <c>db.TimeSeries</c> command group, which renders its own requests.
+/// </remarks>
+[Obsolete("The argument-list helpers are superseded by the command groups (db.TimeSeries); they will be removed in a future version.")]
 public static class TimeSeriesAux
 {
     public static void AddLatest(this IList<object> args, bool latest)

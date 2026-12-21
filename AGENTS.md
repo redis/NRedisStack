@@ -71,8 +71,23 @@ There is no separate typecheck step: the compiler does it, with nullable referen
   library. The category decides whether a command may be retried, so choose it by what a replay would do.
 - **Dispatch through `db.Execute(SerializedCommand)`** (the `Auxiliary` extensions), never
   `db.Execute(string, ...)`, which bypasses the category and the client `SETINFO` announcement.
-- **Keys are `RedisKey`, not `string`.** StackExchange.Redis routes by `RedisKey`-typed arguments, so a key
-  passed as a string is not routed and fails on cluster. Index names and other non-key names stay `string`.
+- **Keys are `RedisKey`, not `string`; everything else is not a `RedisKey`.** StackExchange.Redis routes and
+  prefixes by `RedisKey`-typed arguments, so both mistakes are bugs: a key typed as a value is not routed (it
+  fails on cluster) and not prefixed (it names the wrong key under `WithKeyPrefix`), and a non-key typed as a
+  key is prefixed and pulls the command onto one slot. Decide by what the **server** does, never by the old
+  signature:
+  - An argument is a key if the server resolves it in the keyspace of the command's slot, **whether or not the
+    module's key spec declares it**. `CMS.MERGE` declares only its destination, but its sources are looked up
+    in the destination's slot (a source in another slot reads as missing, even on the same node), so all of
+    them are keys.
+  - Keyless commands take no `RedisKey` at all. `FT.*` index names, aliases and dictionary names are names, not
+    keys: `COMMAND GETKEYS FT.SEARCH idx *` reports "no key arguments".
+  - Check against a cluster: `COMMAND INFO` / `COMMAND GETKEYS` for the declared spec, then send to the wrong
+    node (expect `MOVED`) and put an argument in another slot (expect a failure) to find the undeclared keys.
+  - Pin it with a cluster test that sends with `CommandFlags.NoRedirect` over keys spread across many hash
+    slots, so it cannot pass by accident, plus a `WithKeyPrefix` test for every key position
+    (`KeyRoutingTests` is the model). The `NoRedirect` that `SerializedCommand` adds is DEBUG-only, so CI,
+    which runs Release, does not get it.
 - **Sync and async move together.** Each module has `I<Module>Commands` and `I<Module>CommandsAsync` with their
   implementations. A change to one needs the same change and the same tests in the other.
 - **Integration tests run on standalone and cluster.** Use theories over `EndpointsFixture.Env.AllEnvironments`

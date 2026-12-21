@@ -1,21 +1,26 @@
-﻿using System.ComponentModel;
-using System.Diagnostics;
+using System.ComponentModel;
 using NRedisStack.Json.DataTypes;
-using NRedisStack.Json.Literals;
 using NRedisStack.RedisStackCommands;
 using StackExchange.Redis;
-using System.Text.Json;
-using static NRedisStack.Auxiliary;
+using static NRedisStack.JsonCommandsAsync;
+using static NRedisStack.JsonGroup;
 
 namespace NRedisStack;
 
+/// <summary>
+/// The JSON commands as <see cref="SerializedCommand"/> values.
+/// </summary>
+/// <remarks>
+/// Superseded by the <c>db.Json</c> command group. Each builder renders the group's own request and reads it
+/// back (see <see cref="LegacyCommand"/>), so what it describes is exactly what the group sends.
+/// </remarks>
+[Obsolete("The command builders are superseded by the command groups (db.Json); they will be removed in a future version.")]
 public static class JsonCommandBuilder
 {
     public static SerializedCommand Resp(RedisKey key, string? path = null)
     {
-        return string.IsNullOrEmpty(path)
-            ? new(CommandCategories.ReadOnly, JSON.RESP, key)
-            : new SerializedCommand(CommandCategories.ReadOnly, JSON.RESP, key, path!);
+        var frame = RespFrame(LegacyCommand.Context, key, string.IsNullOrEmpty(path) ? null : path);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
 #if DEBUG // avoid internal use
@@ -27,238 +32,144 @@ public static class JsonCommandBuilder
 
     public static SerializedCommand Set(RedisKey key, RedisValue path, RedisValue json, When when = When.Always, JsonNumericArrayStorage fpha = JsonNumericArrayStorage.NotSpecified)
     {
-        int count = 3;
-        if (when is (When.Exists or When.NotExists)) count++;
-        if (fpha != JsonNumericArrayStorage.NotSpecified) count += 2;
-        object[] args = new object[count];
-        args[0] = key;
-        args[1] = path;
-        args[2] = json;
-        int i = 3;
-        if (when is (When.Exists or When.NotExists))
-        {
-            args[i++] = when == When.Exists ? "XX" : "NX";
-        }
-        if (fpha != JsonNumericArrayStorage.NotSpecified)
-        {
-            args[i++] = "FPHA";
-            args[i++] = fpha switch
-            {
-                JsonNumericArrayStorage.BF16 => "BF16",
-                JsonNumericArrayStorage.FP16 => "FP16",
-                JsonNumericArrayStorage.FP32 => "FP32",
-                JsonNumericArrayStorage.FP64 => "FP64",
-                _ => fpha.ToString(),
-            };
-        }
-        Debug.Assert(i == count, $"Arg count mismatch; check {nameof(JsonCommandBuilder)}.{nameof(Set)}");
-        // NX/XX make this conditional, so a replay is rejected rather than overwriting
-        var category = when is When.Exists or When.NotExists
-            ? CommandCategories.WriteChecked : CommandCategories.WriteLastWins;
-        return new(category, JSON.SET, args);
+        var frame = SetFrame(LegacyCommand.Context, key, (string)path!, json, when, fpha);
+        return LegacyCommand.From(SetCategory(when), ref frame);
     }
 
     public static SerializedCommand MSet(KeyPathValue[] KeyPathValueList)
     {
-        if (KeyPathValueList.Length < 1)
-            throw new ArgumentOutOfRangeException(nameof(KeyPathValueList));
-
-        var args = KeyPathValueList.SelectMany(x => x.ToArray()).ToArray();
-        return new(CommandCategories.WriteLastWins, JSON.MSET, args);
+        var frame = MSetFrame(LegacyCommand.Context, NotEmpty(KeyPathValueList, nameof(KeyPathValueList)));
+        return LegacyCommand.From(CommandCategories.WriteLastWins, ref frame);
     }
 
     public static SerializedCommand Merge(RedisKey key, RedisValue path, RedisValue json)
     {
-        return new(CommandCategories.WriteLastWins, JSON.MERGE, key, path, json);
+        var frame = MergeFrame(LegacyCommand.Context, key, (string)path!, json);
+        return LegacyCommand.From(CommandCategories.WriteLastWins, ref frame);
     }
 
     public static SerializedCommand StrAppend(RedisKey key, string value, string? path = null)
     {
-        return path == null
-            ? new(CommandCategories.WriteAccumulating, JSON.STRAPPEND, key, JsonSerializer.Serialize(value))
-            : new SerializedCommand(CommandCategories.WriteAccumulating, JSON.STRAPPEND, key, path, JsonSerializer.Serialize(value));
+        var frame = StrAppendFrame(LegacyCommand.Context, key, value, path);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand StrLen(RedisKey key, string? path = null)
     {
-        return path != null
-            ? new(CommandCategories.ReadOnly, JSON.STRLEN, key, path)
-            : new SerializedCommand(CommandCategories.ReadOnly, JSON.STRLEN, key);
+        var frame = StrLenFrame(LegacyCommand.Context, key, path);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand Toggle(RedisKey key, string? path = null)
     {
-        return path != null
-            ? new(CommandCategories.WriteAccumulating, JSON.TOGGLE, key, path)
-            : new SerializedCommand(CommandCategories.WriteAccumulating, JSON.TOGGLE, key, "$");
+        var frame = ToggleFrame(LegacyCommand.Context, key, path);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand Type(RedisKey key, string? path = null)
     {
-        return (path != null)
-            ? new(CommandCategories.ReadOnly, JSON.TYPE, key, path)
-            : new SerializedCommand(CommandCategories.ReadOnly, JSON.TYPE, key);
+        var frame = TypeFrame(LegacyCommand.Context, key, path);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand DebugMemory(string key, string? path = null)
     {
-        return (path != null)
-            ? new(CommandCategories.ReadOnly, JSON.DEBUG, JSON.MEMORY, (RedisKey)key, path)
-            : new SerializedCommand(CommandCategories.ReadOnly, JSON.DEBUG, JSON.MEMORY, (RedisKey)key);
+        var frame = DebugMemoryFrame(LegacyCommand.Context, key, path);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand ArrAppend(RedisKey key, string? path = null, params object[] values)
     {
-        if (values.Length < 1)
-            throw new ArgumentOutOfRangeException(nameof(values));
-
-        var args = new List<object> { key };
-        if (path != null)
-        {
-            args.Add(path);
-        }
-
-        args.AddRange(values.Select(x => JsonSerializer.Serialize(x)));
-
-        return new(CommandCategories.WriteAccumulating, JSON.ARRAPPEND, args.ToArray());
+        var frame = ArrAppendFrame(LegacyCommand.Context, key, path, Serialize(values));
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand ArrIndex(RedisKey key, string path, object value, long? start = null,
         long? stop = null)
     {
-        if (start == null && stop != null)
-            throw new ArgumentException("stop cannot be defined without start");
-
-        var args = AssembleNonNullArguments(key, path, JsonSerializer.Serialize(value), start, stop);
-        return new(CommandCategories.ReadOnly, JSON.ARRINDEX, args);
+        var frame = ArrIndexFrame(LegacyCommand.Context, key, path, Serialize(value), start, stop);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand ArrInsert(RedisKey key, string path, long index, params object[] values)
     {
-        if (values.Length < 1)
-            throw new ArgumentOutOfRangeException(nameof(values));
-        var args = new List<object> { key, path, index };
-        args.AddRange(values.Select(val => JsonSerializer.Serialize(val)));
-
-        return new(CommandCategories.WriteAccumulating, JSON.ARRINSERT, args);
+        var frame = ArrInsertFrame(LegacyCommand.Context, key, path, index, Serialize(values));
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand ArrLen(RedisKey key, string? path = null)
     {
-        var args = AssembleNonNullArguments(key, path);
-        return new(CommandCategories.ReadOnly, JSON.ARRLEN, args);
+        var frame = ArrLenFrame(LegacyCommand.Context, key, path);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand ArrPop(RedisKey key, string? path = null, long? index = null)
     {
-        if (path == null && index != null)
-            throw new ArgumentException("index cannot be defined without path");
-
-        var args = AssembleNonNullArguments(key, path, index);
-        return new(CommandCategories.WriteAccumulating, JSON.ARRPOP, args);
+        var frame = ArrPopFrame(LegacyCommand.Context, key, path, index);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
-    public static SerializedCommand ArrTrim(RedisKey key, string path, long start, long stop) =>
-        new(CommandCategories.WriteAccumulating, JSON.ARRTRIM, key, path, start, stop);
+    public static SerializedCommand ArrTrim(RedisKey key, string path, long start, long stop)
+    {
+        var frame = ArrTrimFrame(LegacyCommand.Context, key, path, start, stop);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
+    }
 
     public static SerializedCommand Clear(RedisKey key, string? path = null)
     {
-        var args = AssembleNonNullArguments(key, path);
-        return new(CommandCategories.WriteLastWins, JSON.CLEAR, args);
+        var frame = ClearFrame(LegacyCommand.Context, key, path);
+        return LegacyCommand.From(CommandCategories.WriteLastWins, ref frame);
     }
 
     public static SerializedCommand Del(RedisKey key, string? path = null)
     {
-        var args = AssembleNonNullArguments(key, path);
-        return new(CommandCategories.WriteLastWins, JSON.DEL, args);
+        var frame = DelFrame(LegacyCommand.Context, key, path);
+        return LegacyCommand.From(CommandCategories.WriteLastWins, ref frame);
     }
 
     public static SerializedCommand Get(RedisKey key, RedisValue? indent = null, RedisValue? newLine = null,
         RedisValue? space = null, RedisValue? path = null)
     {
-        List<object> args = [key];
-
-        if (indent != null)
-        {
-            args.Add(JsonArgs.INDENT);
-            args.Add(indent);
-        }
-
-        if (newLine != null)
-        {
-            args.Add(JsonArgs.NEWLINE);
-            args.Add(newLine);
-        }
-
-        if (space != null)
-        {
-            args.Add(JsonArgs.SPACE);
-            args.Add(space);
-        }
-
-        if (path != null)
-        {
-            args.Add(path);
-        }
-
-        return new(CommandCategories.ReadOnly, JSON.GET, args);
+        var frame = path is null
+            ? GetFrame(LegacyCommand.Context, key, default, Text(indent), Text(newLine), Text(space))
+            : GetFrame(LegacyCommand.Context, key, [(string)path.Value!], Text(indent), Text(newLine), Text(space));
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand Get(RedisKey key, string[] paths, RedisValue? indent = null,
         RedisValue? newLine = null, RedisValue? space = null)
     {
-        List<object> args = [key];
-
-        if (indent != null)
-        {
-            args.Add(JsonArgs.INDENT);
-            args.Add(indent);
-        }
-
-        if (newLine != null)
-        {
-            args.Add(JsonArgs.NEWLINE);
-            args.Add(newLine);
-        }
-
-        if (space != null)
-        {
-            args.Add(JsonArgs.SPACE);
-            args.Add(space);
-        }
-
-        args.AddRange(paths);
-
-        return new(CommandCategories.ReadOnly, JSON.GET, args);
+        var frame = GetFrame(LegacyCommand.Context, key, paths, Text(indent), Text(newLine), Text(space));
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand Get<T>(RedisKey key, string path = "$")
     {
-        return new(CommandCategories.ReadOnly, JSON.GET, key, path);
+        var frame = GetFrame(LegacyCommand.Context, key, [path], null, null, null);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand MGet(RedisKey[] keys, string path)
     {
-        var args = keys.Cast<object>().ToList();
-
-        args.Add(path);
-        return new(CommandCategories.ReadOnly, JSON.MGET, args);
+        var frame = MGetFrame(LegacyCommand.Context, keys, path);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand NumIncrby(RedisKey key, string path, double value)
     {
-        return new(CommandCategories.WriteAccumulating, JSON.NUMINCRBY, key, path, value);
+        var frame = NumIncrByFrame(LegacyCommand.Context, key, path, value);
+        return LegacyCommand.From(CommandCategories.WriteAccumulating, ref frame);
     }
 
     public static SerializedCommand ObjKeys(RedisKey key, string? path = null)
     {
-        var args = AssembleNonNullArguments(key, path);
-        return new(CommandCategories.ReadOnly, JSON.OBJKEYS, args);
+        var frame = ObjKeysFrame(LegacyCommand.Context, key, path);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
     public static SerializedCommand ObjLen(RedisKey key, string? path = null)
     {
-        var args = AssembleNonNullArguments(key, path);
-        return new(CommandCategories.ReadOnly, JSON.OBJLEN, args);
+        var frame = ObjLenFrame(LegacyCommand.Context, key, path);
+        return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 }

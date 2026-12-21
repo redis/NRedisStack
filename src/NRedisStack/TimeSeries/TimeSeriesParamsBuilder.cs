@@ -22,6 +22,11 @@ public abstract class TsBaseParamsBuilder<T> where T : TsBaseParamsBuilder<T>
     internal TsBaseParamsBuilder()
     { }
 
+    // the duplicate policy is ON_DUPLICATE for an ADD and DUPLICATE_POLICY otherwise; the group writes the
+    // right token for the command, so it is carried as one value
+    internal TimeSeriesGroup.WriteOptions Options()
+        => new(retentionTime, uncompressed, chunkSizeBytes, duplicatePolicy, ignoreMaxTimeDiff, ignoreMaxValDiff);
+
     public T AddRetentionTime(long retentionTime)
     {
         this.retentionTime = retentionTime;
@@ -71,6 +76,13 @@ public abstract class TsBaseParamsBuilder<T> where T : TsBaseParamsBuilder<T>
 
 }
 
+/// <summary>
+/// Appends time series options to an argument list.
+/// </summary>
+/// <remarks>
+/// Superseded by the <c>db.TimeSeries</c> command group, which renders its own requests.
+/// </remarks>
+[Obsolete("The argument-list helpers are superseded by the command groups (db.TimeSeries); they will be removed in a future version.")]
 public static class TsParamsHelper
 {
     public static void AddRetentionTime(this IList<object> args, long? retentionTime)
@@ -143,17 +155,7 @@ public static class TsParamsHelper
 
 public class TsCreateParamsBuilder : TsBaseParamsBuilder<TsCreateParamsBuilder>
 {
-    public TsCreateParams build()
-    {
-        var args = new List<object>();
-        args.AddRetentionTime(retentionTime);
-        args.AddChunkSize(chunkSizeBytes);
-        args.AddLabels(labels);
-        args.AddUncompressed(uncompressed);
-        args.AddDuplicatePolicy(duplicatePolicy);
-        args.AddIgnoreValues(ignoreMaxTimeDiff, ignoreMaxValDiff);
-        return new(args);
-    }
+    public TsCreateParams build() => new(Options(), labels);
 
     public new TsCreateParamsBuilder AddUncompressed(bool uncompressed) => base.AddUncompressed(uncompressed);
     public new TsCreateParamsBuilder AddDuplicatePolicy(TsDuplicatePolicy duplicatePolicy) => base.AddDuplicatePolicy(duplicatePolicy);
@@ -162,16 +164,7 @@ public class TsCreateParamsBuilder : TsBaseParamsBuilder<TsCreateParamsBuilder>
 
 public class TsAlterParamsBuilder : TsBaseParamsBuilder<TsAlterParamsBuilder>
 {
-    public TsAlterParams build()
-    {
-        var args = new List<object>();
-        args.AddRetentionTime(retentionTime);
-        args.AddChunkSize(chunkSizeBytes);
-        args.AddDuplicatePolicy(duplicatePolicy);
-        args.AddLabels(labels);
-        args.AddIgnoreValues(ignoreMaxTimeDiff, ignoreMaxValDiff);
-        return new(args);
-    }
+    public TsAlterParams build() => new(Options(), labels);
 
     public new TsAlterParamsBuilder AddDuplicatePolicy(TsDuplicatePolicy duplicatePolicy) => base.AddDuplicatePolicy(duplicatePolicy);
 }
@@ -183,14 +176,7 @@ public class TsAddParamsBuilder : TsBaseParamsBuilder<TsAddParamsBuilder>
         if (timestamp == null) throw new NotSupportedException("Operation without 'timestamp' is not supported!");
         if (value == null) throw new NotSupportedException("Operation without 'value' is not supported!");
 
-        var args = new List<object> { timestamp.Value.Value, value };
-        args.AddRetentionTime(retentionTime);
-        args.AddChunkSize(chunkSizeBytes);
-        args.AddLabels(labels);
-        args.AddUncompressed(uncompressed);
-        args.AddOnDuplicate(duplicatePolicy);
-        args.AddIgnoreValues(ignoreMaxTimeDiff, ignoreMaxValDiff);
-        return new(args, TsAddParams.ResolveCategory(timestamp.Value, duplicatePolicy));
+        return new(timestamp.Value, value.Value, Options(), labels);
     }
 
     public new TsAddParamsBuilder AddValue(double value) => base.AddValue(value);
@@ -205,14 +191,7 @@ public class TsIncrByParamsBuilder : TsBaseParamsBuilder<TsIncrByParamsBuilder>
     {
         if (value == null) throw new NotSupportedException("Operation without 'value' is not supported!");
 
-        var args = new List<object> { value };
-        if (timestamp != null) args.AddTimeStamp(timestamp.Value);
-        args.AddRetentionTime(retentionTime);
-        args.AddChunkSize(chunkSizeBytes);
-        if (labels != null) args.AddLabels(labels);
-        args.AddUncompressed(uncompressed);
-        args.AddIgnoreValues(ignoreMaxTimeDiff, ignoreMaxValDiff);
-        return new(args);
+        return new(value.Value, timestamp, Options(), labels);
     }
 
     public new TsIncrByParamsBuilder AddValue(double value) => base.AddValue(value);
@@ -227,14 +206,7 @@ public class TsDecrByParamsBuilder : TsBaseParamsBuilder<TsDecrByParamsBuilder>
     {
         if (value == null) throw new NotSupportedException("Operation without 'value' is not supported!");
 
-        var args = new List<object> { value };
-        if (timestamp != null) args.AddTimeStamp(timestamp.Value);
-        args.AddRetentionTime(retentionTime);
-        args.AddChunkSize(chunkSizeBytes);
-        if (labels != null) args.AddLabels(labels);
-        args.AddUncompressed(uncompressed);
-        args.AddIgnoreValues(ignoreMaxTimeDiff, ignoreMaxValDiff);
-        return new(args);
+        return new(value.Value, timestamp, Options(), labels);
     }
 
     public new TsDecrByParamsBuilder AddValue(double value) => base.AddValue(value);

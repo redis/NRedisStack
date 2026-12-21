@@ -1,6 +1,9 @@
-using NRedisStack.Core;
+﻿using NRedisStack.Core;
 using NRedisStack.Core.DataTypes;
+using NRedisStack.RedisStackCommands;
 using StackExchange.Redis;
+using static NRedisStack.CoreLegacy;
+using static NRedisStack.RedisStackCommands.LegacyResults;
 
 namespace NRedisStack;
 
@@ -19,7 +22,8 @@ public static class CoreCommands
         var compareVersions = db.Multiplexer.GetServer(db.Multiplexer.GetEndPoints()[0]).Version.CompareTo(new(7, 1, 242));
         if (compareVersions < 0) // the server does not support the CLIENT SETNAME command
             return false;
-        return db.Execute(CoreCommandBuilder.ClientSetInfo(attr, value)).OKtoBoolean();
+        var frame = CoreGroup.ClientSetInfoFrame(LegacyCommand.Context, attr, value);
+        return db.Execute(LegacyCommand.From(CommandCategories.Connection | CommandCategories.ServerSpecific, ref frame)).OKtoBoolean();
     }
 
     /// <summary>
@@ -30,16 +34,9 @@ public static class CoreCommands
     /// become available, or the given <paramref name="timeout"/> expires. A <paramref name="timeout"/> of <c>0</c>
     /// means to wait indefinitely server-side. Returns <c>null</c> if the server timeout expires.
     /// <p/>
-    /// When using this, pay attention to the timeout configured in the client, on the
-    /// <see cref="ConnectionMultiplexer"/>, which by default can be too small:
-    /// <code>
-    /// ConfigurationOptions configurationOptions = new ConfigurationOptions();
-    /// configurationOptions.SyncTimeout = 120000; // set a meaningful value here
-    /// configurationOptions.EndPoints.Add("localhost");
-    /// ConnectionMultiplexer redis = ConnectionMultiplexer.Connect(configurationOptions);
-    /// </code>
-    /// If the connection multiplexer timeout expires in the client, a <c>StackExchange.Redis.RedisTimeoutException</c>
-    /// is thrown.
+    /// This forwards to StackExchange.Redis's blocking command, which runs on a connection leased for the call: it does
+    /// not hold up the shared connection, and the client imposes no timeout of its own - the server's wait is the only
+    /// one. Each call holds one of the server's <c>ConfigurationOptions.MaxLeasedConnections</c> until it returns.
     /// <p/>
     /// This is an extension method added to the <see cref="IDatabase"/> class, for convenience.
     /// </summary>
@@ -53,10 +50,10 @@ public static class CoreCommands
     /// <returns>A collection of sorted set entries paired with their scores, together with the key they were popped
     /// from, or <c>null</c> if the server timeout expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/bzmpop"/></remarks>
+    [Obsolete("Use db.SortedSets.BlockingPopAsync(Keys(keys), count, timeout, order) from StackExchange.Redis: it runs on a leased connection, so it does not hold up the shared one, and has no client-side timeout. This method forwards to it; to wait synchronously, call it on db.Context.Blocking().")]
     public static Tuple<RedisKey, List<RedisValueWithScore>>? BZMPop(this IDatabase db, double timeout, RedisKey[] keys, MinMaxModifier minMaxModifier, long? count = null)
     {
-        var command = CoreCommandBuilder.BZMPop(timeout, keys, minMaxModifier, count);
-        return db.Execute(command).ToSortedSetPopResults();
+        return Map(Ser(db).SortedSets.BlockingPopAsync(Keys(keys), count ?? 1, Seconds(timeout), AsOrder(minMaxModifier)), ToLegacy);
     }
 
     /// <summary>
@@ -74,6 +71,7 @@ public static class CoreCommands
     /// <returns>A collection of sorted set entries paired with their scores, together with the key they were popped
     /// from, or <c>null</c> if the server timeout expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/bzmpop"/></remarks>
+    [Obsolete("Use db.SortedSets.BlockingPopAsync(Keys(keys), count, timeout, order) from StackExchange.Redis: it runs on a leased connection, so it does not hold up the shared one, and has no client-side timeout. This method forwards to it; to wait synchronously, call it on db.Context.Blocking().")]
     public static Tuple<RedisKey, List<RedisValueWithScore>>? BZMPop(this IDatabase db, double timeout, RedisKey key, MinMaxModifier minMaxModifier, long? count = null)
     {
         return BZMPop(db, timeout, [key], minMaxModifier, count);
@@ -87,16 +85,9 @@ public static class CoreCommands
     /// become available, or the given <paramref name="timeout"/> expires. A <paramref name="timeout"/> of <c>0</c>
     /// means to wait indefinitely server-side. Returns <c>null</c> if the server timeout expires.
     /// <p/>
-    /// When using this, pay attention to the timeout configured in the client, on the
-    /// <see cref="ConnectionMultiplexer"/>, which by default can be too small:
-    /// <code>
-    /// ConfigurationOptions configurationOptions = new ConfigurationOptions();
-    /// configurationOptions.SyncTimeout = 120000; // set a meaningful value here
-    /// configurationOptions.EndPoints.Add("localhost");
-    /// ConnectionMultiplexer redis = ConnectionMultiplexer.Connect(configurationOptions);
-    /// </code>
-    /// If the connection multiplexer timeout expires in the client, a <c>StackExchange.Redis.RedisTimeoutException</c>
-    /// is thrown.
+    /// This forwards to StackExchange.Redis's blocking command, which runs on a connection leased for the call: it does
+    /// not hold up the shared connection, and the client imposes no timeout of its own - the server's wait is the only
+    /// one. Each call holds one of the server's <c>ConfigurationOptions.MaxLeasedConnections</c> until it returns.
     /// <p/>
     /// This is an extension method added to the <see cref="IDatabase"/> class, for convenience.
     /// </summary>
@@ -106,10 +97,10 @@ public static class CoreCommands
     /// <returns>A sorted set entry paired with its score, together with the key it was popped from, or <c>null</c>
     /// if the server timeout expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/bzpopmin"/></remarks>
+    [Obsolete("Use db.SortedSets.BlockingPopAsync(Keys(keys), timeout, Order.Ascending) from StackExchange.Redis: it runs on a leased connection, so it does not hold up the shared one, and has no client-side timeout. This method forwards to it; to wait synchronously, call it on db.Context.Blocking().")]
     public static Tuple<RedisKey, RedisValueWithScore>? BZPopMin(this IDatabase db, RedisKey[] keys, double timeout)
     {
-        var command = CoreCommandBuilder.BZPopMin(keys, timeout);
-        return db.Execute(command).ToSortedSetPopResult();
+        return Map(Ser(db).SortedSets.BlockingPopAsync(Keys(keys), Seconds(timeout), Order.Ascending), ToLegacySingle);
     }
 
     /// <summary>
@@ -122,6 +113,7 @@ public static class CoreCommands
     /// <returns>A sorted set entry paired with its score, together with the key it was popped from, or <c>null</c>
     /// if the server timeout expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/bzpopmin"/></remarks>
+    [Obsolete("Use db.SortedSets.BlockingPopAsync(Keys(keys), timeout, Order.Ascending) from StackExchange.Redis: it runs on a leased connection, so it does not hold up the shared one, and has no client-side timeout. This method forwards to it; to wait synchronously, call it on db.Context.Blocking().")]
     public static Tuple<RedisKey, RedisValueWithScore>? BZPopMin(this IDatabase db, RedisKey key, double timeout)
     {
         return BZPopMin(db, [key], timeout);
@@ -136,16 +128,9 @@ public static class CoreCommands
     /// become available, or the given <paramref name="timeout"/> expires. A <paramref name="timeout"/> of <c>0</c>
     /// means to wait indefinitely server-side. Returns <c>null</c> if the server timeout expires.
     /// <p/>
-    /// When using this, pay attention to the timeout configured in the client, on the
-    /// <see cref="ConnectionMultiplexer"/>, which by default can be too small:
-    /// <code>
-    /// ConfigurationOptions configurationOptions = new ConfigurationOptions();
-    /// configurationOptions.SyncTimeout = 120000; // set a meaningful value here
-    /// configurationOptions.EndPoints.Add("localhost");
-    /// ConnectionMultiplexer redis = ConnectionMultiplexer.Connect(configurationOptions);
-    /// </code>
-    /// If the connection multiplexer timeout expires in the client, a <c>StackExchange.Redis.RedisTimeoutException</c>
-    /// is thrown.
+    /// This forwards to StackExchange.Redis's blocking command, which runs on a connection leased for the call: it does
+    /// not hold up the shared connection, and the client imposes no timeout of its own - the server's wait is the only
+    /// one. Each call holds one of the server's <c>ConfigurationOptions.MaxLeasedConnections</c> until it returns.
     /// <p/>
     /// This is an extension method added to the <see cref="IDatabase"/> class, for convenience.
     /// </summary>
@@ -155,10 +140,10 @@ public static class CoreCommands
     /// <returns>A sorted set entry paired with its score, together with the key it was popped from, or <c>null</c>
     /// if the server timeout expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/bzpopmax"/></remarks>
+    [Obsolete("Use db.SortedSets.BlockingPopAsync(Keys(keys), timeout, Order.Descending) from StackExchange.Redis: it runs on a leased connection, so it does not hold up the shared one, and has no client-side timeout. This method forwards to it; to wait synchronously, call it on db.Context.Blocking().")]
     public static Tuple<RedisKey, RedisValueWithScore>? BZPopMax(this IDatabase db, RedisKey[] keys, double timeout)
     {
-        var command = CoreCommandBuilder.BZPopMax(keys, timeout);
-        return db.Execute(command).ToSortedSetPopResult();
+        return Map(Ser(db).SortedSets.BlockingPopAsync(Keys(keys), Seconds(timeout), Order.Descending), ToLegacySingle);
     }
 
     /// <summary>
@@ -171,6 +156,7 @@ public static class CoreCommands
     /// <returns>A sorted set entry paired with its score, together with the key it was popped from, or <c>null</c>
     /// if the server timeout expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/bzpopmax"/></remarks>
+    [Obsolete("Use db.SortedSets.BlockingPopAsync(Keys(keys), timeout, Order.Descending) from StackExchange.Redis: it runs on a leased connection, so it does not hold up the shared one, and has no client-side timeout. This method forwards to it; to wait synchronously, call it on db.Context.Blocking().")]
     public static Tuple<RedisKey, RedisValueWithScore>? BZPopMax(this IDatabase db, RedisKey key, double timeout)
     {
         return BZPopMax(db, [key], timeout);
@@ -184,16 +170,9 @@ public static class CoreCommands
     /// become available, or the given <paramref name="timeout"/> expires. A <paramref name="timeout"/> of <c>0</c>
     /// means to wait indefinitely server-side. Returns <c>null</c> if the server timeout expires.
     /// <p/>
-    /// When using this, pay attention to the timeout configured in the client, on the
-    /// <see cref="ConnectionMultiplexer"/>, which by default can be too small:
-    /// <code>
-    /// ConfigurationOptions configurationOptions = new ConfigurationOptions();
-    /// configurationOptions.SyncTimeout = 120000; // set a meaningful value here
-    /// configurationOptions.EndPoints.Add("localhost");
-    /// ConnectionMultiplexer redis = ConnectionMultiplexer.Connect(configurationOptions);
-    /// </code>
-    /// If the connection multiplexer timeout expires in the client, a <c>StackExchange.Redis.RedisTimeoutException</c>
-    /// is thrown.
+    /// This forwards to StackExchange.Redis's blocking command, which runs on a connection leased for the call: it does
+    /// not hold up the shared connection, and the client imposes no timeout of its own - the server's wait is the only
+    /// one. Each call holds one of the server's <c>ConfigurationOptions.MaxLeasedConnections</c> until it returns.
     /// <p/>
     /// This is an extension method added to the <see cref="IDatabase"/> class, for convenience.
     /// </summary>
@@ -206,10 +185,10 @@ public static class CoreCommands
     /// <returns>A collection of values, together with the key they were popped from, or <c>null</c> if the
     /// server timeout expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/blmpop"/></remarks>
+    [Obsolete("Use db.Lists.BlockingLeftPopAsync or BlockingRightPopAsync(Keys(keys), count, timeout) from StackExchange.Redis: it runs on a leased connection, so it does not hold up the shared one, and has no client-side timeout. This method forwards to it; to wait synchronously, call it on db.Context.Blocking().")]
     public static Tuple<RedisKey, List<RedisValue>>? BLMPop(this IDatabase db, double timeout, RedisKey[] keys, ListSide listSide, long? count = null)
     {
-        var command = CoreCommandBuilder.BLMPop(timeout, keys, listSide, count);
-        return db.Execute(command).ToListPopResults();
+        return Map(listSide == ListSide.Left ? Ser(db).Lists.BlockingLeftPopAsync(Keys(keys), count ?? 1, Seconds(timeout)) : Ser(db).Lists.BlockingRightPopAsync(Keys(keys), count ?? 1, Seconds(timeout)), ToLegacy);
     }
 
     /// <summary>
@@ -226,6 +205,7 @@ public static class CoreCommands
     /// <returns>A collection of values, together with the key they were popped from, or <c>null</c> if the
     /// server timeout expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/blmpop"/></remarks>
+    [Obsolete("Use db.Lists.BlockingLeftPopAsync or BlockingRightPopAsync(Keys(keys), count, timeout) from StackExchange.Redis: it runs on a leased connection, so it does not hold up the shared one, and has no client-side timeout. This method forwards to it; to wait synchronously, call it on db.Context.Blocking().")]
     public static Tuple<RedisKey, List<RedisValue>>? BLMPop(this IDatabase db, double timeout, RedisKey key, ListSide listSide, long? count = null)
     {
         return BLMPop(db, timeout, [key], listSide, count);
@@ -239,16 +219,9 @@ public static class CoreCommands
     /// become available, or the given <paramref name="timeout"/> expires. A <paramref name="timeout"/> of <c>0</c>
     /// means to wait indefinitely server-side. Returns <c>null</c> if the server timeout expires.
     /// <p/>
-    /// When using this, pay attention to the timeout configured in the client, on the
-    /// <see cref="ConnectionMultiplexer"/>, which by default can be too small:
-    /// <code>
-    /// ConfigurationOptions configurationOptions = new ConfigurationOptions();
-    /// configurationOptions.SyncTimeout = 120000; // set a meaningful value here
-    /// configurationOptions.EndPoints.Add("localhost");
-    /// ConnectionMultiplexer redis = ConnectionMultiplexer.Connect(configurationOptions);
-    /// </code>
-    /// If the connection multiplexer timeout expires in the client, a <c>StackExchange.Redis.RedisTimeoutException</c>
-    /// is thrown.
+    /// This forwards to StackExchange.Redis's blocking command, which runs on a connection leased for the call: it does
+    /// not hold up the shared connection, and the client imposes no timeout of its own - the server's wait is the only
+    /// one. Each call holds one of the server's <c>ConfigurationOptions.MaxLeasedConnections</c> until it returns.
     /// <p/>
     /// This is an extension method added to the <see cref="IDatabase"/> class, for convenience.
     /// </summary>
@@ -258,10 +231,10 @@ public static class CoreCommands
     /// <returns>A value, together with the key it was popped from, or <c>null</c> if the server timeout
     /// expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/blpop"/></remarks>
+    [Obsolete("Use db.Lists.BlockingLeftPopAsync(Keys(keys), timeout) from StackExchange.Redis: it runs on a leased connection, so it does not hold up the shared one, and has no client-side timeout. This method forwards to it; to wait synchronously, call it on db.Context.Blocking().")]
     public static Tuple<RedisKey, RedisValue>? BLPop(this IDatabase db, RedisKey[] keys, double timeout)
     {
-        var command = CoreCommandBuilder.BLPop(keys, timeout);
-        return db.Execute(command).ToListPopResult();
+        return Map(Ser(db).Lists.BlockingLeftPopAsync(Keys(keys), Seconds(timeout)), ToLegacySingle);
     }
 
     /// <summary>
@@ -274,6 +247,7 @@ public static class CoreCommands
     /// <returns>A value, together with the key it was popped from, or <c>null</c> if the server timeout
     /// expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/blpop"/></remarks>
+    [Obsolete("Use db.Lists.BlockingLeftPopAsync(Keys(keys), timeout) from StackExchange.Redis: it runs on a leased connection, so it does not hold up the shared one, and has no client-side timeout. This method forwards to it; to wait synchronously, call it on db.Context.Blocking().")]
     public static Tuple<RedisKey, RedisValue>? BLPop(this IDatabase db, RedisKey key, double timeout)
     {
         return BLPop(db, [key], timeout);
@@ -287,16 +261,9 @@ public static class CoreCommands
     /// become available, or the given <paramref name="timeout"/> expires. A <paramref name="timeout"/> of <c>0</c>
     /// means to wait indefinitely server-side. Returns <c>null</c> if the server timeout expires.
     /// <p/>
-    /// When using this, pay attention to the timeout configured in the client, on the
-    /// <see cref="ConnectionMultiplexer"/>, which by default can be too small:
-    /// <code>
-    /// ConfigurationOptions configurationOptions = new ConfigurationOptions();
-    /// configurationOptions.SyncTimeout = 120000; // set a meaningful value here
-    /// configurationOptions.EndPoints.Add("localhost");
-    /// ConnectionMultiplexer redis = ConnectionMultiplexer.Connect(configurationOptions);
-    /// </code>
-    /// If the connection multiplexer timeout expires in the client, a <c>StackExchange.Redis.RedisTimeoutException</c>
-    /// is thrown.
+    /// This forwards to StackExchange.Redis's blocking command, which runs on a connection leased for the call: it does
+    /// not hold up the shared connection, and the client imposes no timeout of its own - the server's wait is the only
+    /// one. Each call holds one of the server's <c>ConfigurationOptions.MaxLeasedConnections</c> until it returns.
     /// <p/>
     /// This is an extension method added to the <see cref="IDatabase"/> class, for convenience.
     /// </summary>
@@ -306,10 +273,10 @@ public static class CoreCommands
     /// <returns>A value, together with the key it was popped from, or <c>null</c> if the server timeout
     /// expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/brpop"/></remarks>
+    [Obsolete("Use db.Lists.BlockingRightPopAsync(Keys(keys), timeout) from StackExchange.Redis: it runs on a leased connection, so it does not hold up the shared one, and has no client-side timeout. This method forwards to it; to wait synchronously, call it on db.Context.Blocking().")]
     public static Tuple<RedisKey, RedisValue>? BRPop(this IDatabase db, RedisKey[] keys, double timeout)
     {
-        var command = CoreCommandBuilder.BRPop(keys, timeout);
-        return db.Execute(command).ToListPopResult();
+        return Map(Ser(db).Lists.BlockingRightPopAsync(Keys(keys), Seconds(timeout)), ToLegacySingle);
     }
 
     /// <summary>
@@ -322,6 +289,7 @@ public static class CoreCommands
     /// <returns>A value, together with the key it was popped from, or <c>null</c> if the server timeout
     /// expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/brpop"/></remarks>
+    [Obsolete("Use db.Lists.BlockingRightPopAsync(Keys(keys), timeout) from StackExchange.Redis: it runs on a leased connection, so it does not hold up the shared one, and has no client-side timeout. This method forwards to it; to wait synchronously, call it on db.Context.Blocking().")]
     public static Tuple<RedisKey, RedisValue>? BRPop(this IDatabase db, RedisKey key, double timeout)
     {
         return BRPop(db, [key], timeout);
@@ -345,10 +313,10 @@ public static class CoreCommands
     /// <param name="timeout">Server-side timeout for the wait. A value of <c>0</c> means to wait indefinitely.</param>
     /// <returns>The element being popped and pushed, or <c>null</c> if the server timeout expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/blmove"/></remarks>
+    [Obsolete("Use db.Lists.BlockingMoveAsync(source, destination, sourceSide, destinationSide, timeout) from StackExchange.Redis: it runs on a leased connection, so it does not hold up the shared one, and has no client-side timeout. This method forwards to it; to wait synchronously, call it on db.Context.Blocking().")]
     public static RedisValue? BLMove(this IDatabase db, RedisKey source, RedisKey destination, ListSide sourceSide, ListSide destinationSide, double timeout)
     {
-        var command = CoreCommandBuilder.BLMove(source, destination, sourceSide, destinationSide, timeout);
-        return db.Execute(command).ToRedisValue();
+        return Map(Ser(db).Lists.BlockingMoveAsync(source, destination, sourceSide, destinationSide, Seconds(timeout)), ToNullable);
     }
 
     /// <summary>
@@ -365,10 +333,10 @@ public static class CoreCommands
     /// <param name="timeout">Server-side timeout for the wait. A value of <c>0</c> means to wait indefinitely.</param>
     /// <returns>The element being popped and pushed, or <c>null</c> if the server timeout expires.</returns>
     /// <remarks><seealso href="https://redis.io/commands/rpoplpush"/></remarks>
+    [Obsolete("Use db.Lists.BlockingMoveAsync(source, destination, ListSide.Right, ListSide.Left, timeout) from StackExchange.Redis: it runs on a leased connection, so it does not hold up the shared one, and has no client-side timeout. This method forwards to it; to wait synchronously, call it on db.Context.Blocking().")]
     public static RedisValue? BRPopLPush(this IDatabase db, RedisKey source, RedisKey destination, double timeout)
     {
-        var command = CoreCommandBuilder.BRPopLPush(source, destination, timeout);
-        return db.Execute(command).ToRedisValue();
+        return Map(Ser(db).Lists.BlockingMoveAsync(source, destination, ListSide.Right, ListSide.Left, Seconds(timeout)), ToNullable);
     }
 
     /// <summary>
@@ -389,10 +357,12 @@ public static class CoreCommands
     /// <para>This is the blocking alternative for <seealso cref="IDatabase.StreamRead(StackExchange.Redis.StreamPosition[],System.Nullable{int},StackExchange.Redis.CommandFlags)"/>.</para>
     /// <para><seealso href="https://redis.io/commands/xread"/></para>
     /// </remarks>
+    [Obsolete("Use db.Streams.ReadAsync, or db.Streams.BlockingReadAsync to wait for entries (from StackExchange.Redis): it runs on a leased connection, so it does not hold up the shared one, and has no client-side timeout. This method forwards to it; to wait synchronously, call it on db.Context.Blocking().")]
     public static RedisStreamEntries[]? XRead(this IDatabase db, RedisKey[] keys, RedisValue[] positions, int? count = null, int? timeoutMilliseconds = null)
     {
-        var command = CoreCommandBuilder.XRead(keys, positions, count, timeoutMilliseconds);
-        return db.Execute(command).ToRedisStreamEntries();
+        return timeoutMilliseconds is { } block
+            ? Map(Ser(db).Streams.BlockingReadAsync(Positions(keys, positions), Milliseconds(block), count), ToLegacy)
+            : ReadNow(keys, positions) is { } now ? Map(Ser(db).Streams.ReadAsync(now, count), ToLegacy) : null;
     }
 
     /// <summary>
@@ -412,6 +382,7 @@ public static class CoreCommands
     /// <para>This is the blocking alternative for <seealso cref="IDatabase.StreamRead(StackExchange.Redis.RedisKey,StackExchange.Redis.RedisValue,System.Nullable{int},StackExchange.Redis.CommandFlags)"/>.</para>
     /// <para><seealso href="https://redis.io/commands/xread"/></para>
     /// </remarks>
+    [Obsolete("Use db.Streams.ReadAsync, or db.Streams.BlockingReadAsync to wait for entries (from StackExchange.Redis): it runs on a leased connection, so it does not hold up the shared one, and has no client-side timeout. This method forwards to it; to wait synchronously, call it on db.Context.Blocking().")]
     public static StreamEntry[]? XRead(this IDatabase db, RedisKey key, RedisValue position, int? count = null, int? timeoutMilliseconds = null)
     {
         var result = XRead(db, [key], [position], count, timeoutMilliseconds);
@@ -444,10 +415,12 @@ public static class CoreCommands
     /// <para>This is the blocking alternative for <seealso cref="IDatabase.StreamReadGroup(StackExchange.Redis.StreamPosition[],StackExchange.Redis.RedisValue,StackExchange.Redis.RedisValue,System.Nullable{int},StackExchange.Redis.CommandFlags)"/>.</para>
     /// <para><seealso href="https://redis.io/commands/xreadgroup"/></para>
     /// </remarks>
+    [Obsolete("Use db.Streams.ReadGroupAsync, or db.Streams.BlockingReadGroupAsync to wait for entries (from StackExchange.Redis): it runs on a leased connection, so it does not hold up the shared one, and has no client-side timeout. This method forwards to it; to wait synchronously, call it on db.Context.Blocking().")]
     public static RedisStreamEntries[]? XReadGroup(this IDatabase db, RedisValue groupName, RedisValue consumerName, RedisKey[] keys, RedisValue[] positions, int? count = null, int? timeoutMilliseconds = null, bool? noAck = null)
     {
-        var command = CoreCommandBuilder.XReadGroup(groupName, consumerName, keys, positions, count, timeoutMilliseconds, noAck);
-        return db.Execute(command).ToRedisStreamEntries();
+        return timeoutMilliseconds is { } block
+            ? Map(Ser(db).Streams.BlockingReadGroupAsync(Positions(keys, positions), groupName, consumerName, Milliseconds(block), count, noAck ?? false), ToLegacy)
+            : Map(Ser(db).Streams.ReadGroupAsync(Positions(keys, positions), groupName, consumerName, count, noAck ?? false), ToLegacy);
     }
 
     /// <summary>
@@ -471,6 +444,7 @@ public static class CoreCommands
     /// <para>This is the blocking alternative for <seealso cref="IDatabase.StreamReadGroup(StackExchange.Redis.RedisKey,StackExchange.Redis.RedisValue,StackExchange.Redis.RedisValue,System.Nullable{StackExchange.Redis.RedisValue},System.Nullable{int},StackExchange.Redis.CommandFlags)"/>.</para>
     /// <para><seealso href="https://redis.io/commands/xreadgroup"/></para>
     /// </remarks>
+    [Obsolete("Use db.Streams.ReadGroupAsync, or db.Streams.BlockingReadGroupAsync to wait for entries (from StackExchange.Redis): it runs on a leased connection, so it does not hold up the shared one, and has no client-side timeout. This method forwards to it; to wait synchronously, call it on db.Context.Blocking().")]
     public static StreamEntry[]? XReadGroup(this IDatabase db, RedisValue groupName, RedisValue consumerName, RedisKey key, RedisValue position, int? count = null, int? timeoutMilliseconds = null, bool? noAck = null)
     {
         var result = XReadGroup(db, groupName, consumerName, [key], [position], count, timeoutMilliseconds, noAck);
@@ -480,5 +454,11 @@ public static class CoreCommands
         }
         return result[0].Entries;
     }
-}
 
+    // the forwards: StackExchange.Redis's own blocking commands, waited on synchronously as these methods always were
+    private static RespDatabaseContext Ser(IDatabase db)
+    {
+        db.SetLibraryInfoOnce();
+        return db.Context.Blocking();
+    }
+}

@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
+        <!-- SER005: StackExchange.Redis TestHarness, used to read rendered request frames -->
+        <NoWarn>$(NoWarn);SER005</NoWarn>
         <TargetFrameworks>net8.0;net9.0;net10.0;net481</TargetFrameworks>
         <IsPackable>false</IsPackable>
         <PreserveCompilationContext>true</PreserveCompilationContext>

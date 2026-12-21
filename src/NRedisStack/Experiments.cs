@@ -1,4 +1,4 @@
-namespace NRedisStack
+﻿namespace NRedisStack
 {
     // [Experimental(Experiments.SomeFeature, UrlFormat = Experiments.UrlFormat)]
     // where SomeFeature has the next label, for example "NRS042", and /docs/exp/NRS042.md exists.
@@ -10,6 +10,7 @@ namespace NRedisStack
     internal static class Experiments
     {
         public const string SearchCollect = "NRS003";
+        public const string TimeSeriesBlockingRead = "NRS004";
 
         // {0} is substituted with the diagnostic id, e.g. NRS042 -> https://redis.github.io/NRedisStack/exp/NRS042
         public const string UrlFormat = "https://redis.github.io/NRedisStack/exp/{0}";

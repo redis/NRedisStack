@@ -1,85 +1,84 @@
 using NRedisStack.CuckooFilter.DataTypes;
 using StackExchange.Redis;
+using static NRedisStack.BloomCommandsAsync;
+using static NRedisStack.CuckooCommandsAsync;
+using static NRedisStack.RedisStackCommands.LegacyResults;
+
 namespace NRedisStack;
 
+/// <summary>
+/// The original synchronous Cuckoo filter surface, served from the <see cref="RespCuckoo"/> group.
+/// </summary>
+/// <remarks>
+/// These methods send through a <b>blocking</b> context (<c>db.Context.Blocking()</c>), so every
+/// <see cref="ValueTask"/> comes back already completed and reading it is not a wait.
+/// </remarks>
 public class CuckooCommands : CuckooCommandsAsync, ICuckooCommands
 {
-    readonly IDatabase _db;
+    private readonly IDatabase _db;
+    private readonly RespCuckoo _blocking;
+
     public CuckooCommands(IDatabase db) : base(db)
     {
         _db = db;
+        _blocking = db.Context.Blocking().Cuckoo;
+    }
+
+    private RespCuckoo Group
+    {
+        get
+        {
+            _db.SetLibraryInfoOnce();
+            return _blocking;
+        }
     }
 
     /// <inheritdoc/>
     public bool Add(RedisKey key, RedisValue item)
-    {
-        return _db.Execute(CuckooCommandBuilder.Add(key, item)).ToString() == "1";
-    }
+        => Result(Group.AddAsync(key, item));
 
     /// <inheritdoc/>
     public bool AddNX(RedisKey key, RedisValue item)
-    {
-        return _db.Execute(CuckooCommandBuilder.AddNX(key, item)).ToString() == "1";
-    }
+        => Result(Group.AddNXAsync(key, item));
 
     /// <inheritdoc/>
     public long Count(RedisKey key, RedisValue item)
-    {
-        return _db.Execute(CuckooCommandBuilder.Count(key, item)).ToLong();
-    }
+        => Result(Group.CountAsync(key, item));
 
     /// <inheritdoc/>
     public bool Del(RedisKey key, RedisValue item)
-    {
-        return _db.Execute(CuckooCommandBuilder.Del(key, item)).ToString() == "1";
-    }
+        => Result(Group.DelAsync(key, item));
 
     /// <inheritdoc/>
     public bool Exists(RedisKey key, RedisValue item)
-    {
-        return _db.Execute(CuckooCommandBuilder.Exists(key, item)).ToString() == "1";
-    }
+        => Result(Group.ExistsAsync(key, item));
 
     /// <inheritdoc/>
     public CuckooInformation Info(RedisKey key)
-    {
-        return _db.Execute(CuckooCommandBuilder.Info(key)).ToCuckooInfo();
-    }
+        => Result(Group.InfoAsync(key));
 
     /// <inheritdoc/>
     public bool[] Insert(RedisKey key, RedisValue[] items, int? capacity = null, bool nocreate = false)
-    {
-        return _db.Execute(CuckooCommandBuilder.Insert(key, items, capacity, nocreate)).ToBooleanArray();
-    }
+        => Result(Group.InsertAsync(key, NotEmpty(items), capacity, nocreate));
 
     /// <inheritdoc/>
     public bool[] InsertNX(RedisKey key, RedisValue[] items, int? capacity = null, bool nocreate = false)
-    {
-        return _db.Execute(CuckooCommandBuilder.InsertNX(key, items, capacity, nocreate)).ToBooleanArray();
-    }
+        => Added(Result(Group.InsertNXAsync(key, NotEmpty(items), capacity, nocreate)));
 
     /// <inheritdoc/>
     public bool LoadChunk(RedisKey key, long iterator, Byte[] data)
-    {
-        return _db.Execute(CuckooCommandBuilder.LoadChunk(key, iterator, data)).OKtoBoolean();
-    }
+        => True(Group.LoadChunkAsync(key, iterator, data));
 
     /// <inheritdoc/>
     public bool[] MExists(RedisKey key, params RedisValue[] items)
-    {
-        return _db.Execute(CuckooCommandBuilder.MExists(key, items)).ToBooleanArray();
-    }
+        => ToArray(Group.MExistsAsync(key, NotEmpty(items)));
 
     /// <inheritdoc/>
     public bool Reserve(RedisKey key, long capacity,
         long? bucketSize = null, int? maxIterations = null, int? expansion = null)
-    {
-        return _db.Execute(CuckooCommandBuilder.Reserve(key, capacity, bucketSize, maxIterations, expansion)).OKtoBoolean();
-    }
+        => True(Group.ReserveAsync(key, capacity, bucketSize, maxIterations, expansion));
 
     /// <inheritdoc/>
     public Tuple<long, Byte[]> ScanDump(RedisKey key, long iterator)
-    {
-        return _db.Execute(CuckooCommandBuilder.ScanDump(key, iterator)).ToScanDumpTuple();
-    }
+        => ToTuple(Result(Group.ScanDumpAsync(key, iterator)));
 }

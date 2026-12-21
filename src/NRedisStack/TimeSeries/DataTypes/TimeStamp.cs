@@ -44,6 +44,13 @@ public readonly record struct TimeStamp
     /// </summary>
     internal bool IsStar => _constant == WellKnownTimestamp.Star;
 
+    /// <summary>The numeric timestamp; <see langword="false"/> for <c>-</c>, <c>+</c> and <c>*</c>, whose text is <see cref="ToString"/>.</summary>
+    internal bool TryGetMilliseconds(out long milliseconds)
+    {
+        milliseconds = _value;
+        return _constant == WellKnownTimestamp.None;
+    }
+
     private readonly WellKnownTimestamp _constant;
     private readonly long _value;
 

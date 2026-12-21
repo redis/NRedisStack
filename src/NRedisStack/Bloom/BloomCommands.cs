@@ -1,75 +1,74 @@
 using NRedisStack.Bloom.DataTypes;
 using StackExchange.Redis;
+using static NRedisStack.BloomCommandsAsync;
+using static NRedisStack.RedisStackCommands.LegacyResults;
 
 namespace NRedisStack;
 
+/// <summary>
+/// The original synchronous Bloom filter surface, served from the <see cref="RespBloom"/> group.
+/// </summary>
+/// <remarks>
+/// The group is async-only, as StackExchange.Redis's own groups are. These methods send through a
+/// <b>blocking</b> context (<c>db.Context.Blocking()</c>), so every <see cref="ValueTask"/> comes back already
+/// completed and reading it is not a wait.
+/// </remarks>
 public class BloomCommands : BloomCommandsAsync, IBloomCommands
 {
     private readonly IDatabase _db;
+    private readonly RespBloom _blocking;
 
     public BloomCommands(IDatabase db) : base(db)
     {
         _db = db;
+        _blocking = db.Context.Blocking().Bloom;
     }
 
-    /// <inheritdoc/>
-    public bool Add(RedisKey key, RedisValue item) => _db.Execute(BloomCommandBuilder.Add(key, item)).ToString() == "1";
-
-    /// <inheritdoc/>
-    public long Card(RedisKey key)
+    private RespBloom Group
     {
-        return _db.Execute(BloomCommandBuilder.Card(key)).ToLong();
+        get
+        {
+            _db.SetLibraryInfoOnce();
+            return _blocking;
+        }
     }
 
     /// <inheritdoc/>
-    public bool Exists(RedisKey key, RedisValue item)
-    {
-        return _db.Execute(BloomCommandBuilder.Exists(key, item)).ToString() == "1";
-    }
+    public bool Add(RedisKey key, RedisValue item) => Result(Group.AddAsync(key, item));
 
     /// <inheritdoc/>
-    public BloomInformation Info(RedisKey key)
-    {
-        return _db.Execute(BloomCommandBuilder.Info(key)).ToBloomInfo();
-    }
+    public long Card(RedisKey key) => Result(Group.CardAsync(key));
+
+    /// <inheritdoc/>
+    public bool Exists(RedisKey key, RedisValue item) => Result(Group.ExistsAsync(key, item));
+
+    /// <inheritdoc/>
+    public BloomInformation Info(RedisKey key) => Result(Group.InfoAsync(key));
 
     /// <inheritdoc/>
     public bool[] Insert(RedisKey key, RedisValue[] items, int? capacity = null,
         double? error = null, int? expansion = null,
         bool nocreate = false, bool nonscaling = false)
-    {
-        return _db.Execute(BloomCommandBuilder.Insert(key, items, capacity, error, expansion, nocreate, nonscaling))
-            .ToBooleanArray();
-    }
+        => ToArray(Group.InsertAsync(key, NotEmpty(items), capacity, error, expansion, nocreate, nonscaling));
 
     /// <inheritdoc/>
     public bool LoadChunk(RedisKey key, long iterator, Byte[] data)
-    {
-        return _db.Execute(BloomCommandBuilder.LoadChunk(key, iterator, data)).OKtoBoolean();
-    }
+        => True(Group.LoadChunkAsync(key, iterator, data));
 
     /// <inheritdoc/>
     public bool[] MAdd(RedisKey key, params RedisValue[] items)
-    {
-        return _db.Execute(BloomCommandBuilder.MAdd(key, items)).ToBooleanArray();
-    }
+        => ToArray(Group.MAddAsync(key, NotEmpty(items)));
 
     /// <inheritdoc/>
     public bool[] MExists(RedisKey key, RedisValue[] items)
-    {
-        return _db.Execute(BloomCommandBuilder.MExists(key, items)).ToBooleanArray();
-    }
+        => ToArray(Group.MExistsAsync(key, NotEmpty(items)));
 
     /// <inheritdoc/>
     public bool Reserve(RedisKey key, double errorRate, long capacity,
         int? expansion = null, bool nonscaling = false)
-    {
-        return _db.Execute(BloomCommandBuilder.Reserve(key, errorRate, capacity, expansion, nonscaling)).OKtoBoolean();
-    }
+        => True(Group.ReserveAsync(key, errorRate, capacity, expansion, nonscaling));
 
     /// <inheritdoc/>
     public Tuple<long, Byte[]> ScanDump(RedisKey key, long iterator)
-    {
-        return _db.Execute(BloomCommandBuilder.ScanDump(key, iterator)).ToScanDumpTuple();
-    }
+        => ToTuple(Result(Group.ScanDumpAsync(key, iterator)));
 }

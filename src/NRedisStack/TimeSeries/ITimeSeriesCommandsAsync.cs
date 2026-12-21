@@ -657,8 +657,8 @@ public interface ITimeSeriesCommandsAsync
     /// or + (latest existing sample). Sent to the server as-is.</param>
     /// <param name="maxCount">Optional: return at most this many samples.</param>
     /// <returns>The qualifying samples in ascending timestamp order; an empty list is a valid, successful reply.</returns>
-    /// <remarks>The server's BLOCK (wait-for-samples) mode is intentionally not exposed, as blocking does not
-    /// compose with the SE.Redis multiplexer. <seealso href="https://redis.io/commands/ts.read"/></remarks>
+    /// <remarks>To wait for samples (the server's BLOCK mode), use <c>db.TimeSeries.BlockingReadAsync</c>, which runs
+    /// on a connection leased for the call. <seealso href="https://redis.io/commands/ts.read"/></remarks>
     Task<IReadOnlyList<TimeSeriesTuple>> ReadAsync(string key, TimeStamp timestamp, long? maxCount = null);
 
     /// <summary>

@@ -4203,10 +4203,10 @@ public class SearchTests(EndpointsFixture endpointsFixture, ITestOutputHelper lo
         var buildCommand = SearchCommandBuilder.Aggregate("idx:users", request);
         // expected: FT.AGGREGATE idx:users * FILTER @StatusId==1 GROUPBY 1 @CreatedDay REDUCE COUNT_DISTINCT 1 @UserId REDUCE COUNT 0 AS count DIALECT 3
         Assert.Equal("FT.AGGREGATE", buildCommand.Command);
-        Assert.Equal([
+        Assert.Equal(BuilderArgs.Wire([
             "idx:users", "*", "FILTER", "@StatusId==1", "GROUPBY", 1, "@CreatedDay", "REDUCE", "COUNT_DISTINCT", 1,
             "@UserId", "REDUCE", "COUNT", 0, "AS", "count", "DIALECT", 3
-        ], buildCommand.Args);
+        ]), BuilderArgs.Wire(buildCommand.Args));
     }
 
     [SkipIfRedisTheory(Comparison.LessThan, "7.3.240")]
@@ -4410,7 +4410,15 @@ public class SearchTests(EndpointsFixture endpointsFixture, ITestOutputHelper lo
                 flags: CommandFlags.FireAndForget);
         }
 
-        db.Ping();
+        // A ping is ordered after the fire-and-forget writes on ITS connection only. On a cluster the
+        // writes are spread over every primary, so ping each of them; db.Ping() reaches one node and
+        // leaves the others still draining, which showed up as FT.INFO num_docs short by a few thousand.
+        var muxer = db.Multiplexer;
+        foreach (var endpoint in muxer.GetEndPoints())
+        {
+            var server = muxer.GetServer(endpoint);
+            if (server.IsConnected && !server.IsReplica) server.Ping();
+        }
         AssertIndexSize(ft, index, TimeoutDocCount);
     }
 

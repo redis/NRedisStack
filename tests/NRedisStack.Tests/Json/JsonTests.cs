@@ -375,7 +375,7 @@ public class JsonTests(EndpointsFixture endpointsFixture) : AbstractNRedisStackT
         var simpleKey = keys[1];
 
         commands.Set(key, "$", new { @bool = true, other = new { @bool = false }, age = 33 });
-        commands.Set(simpleKey, "$", true);
+        commands.Set(simpleKey, "$", "true"); // JSON text: a bare true binds to RedisValue, which is the number 1
 
         var result = commands.Toggle(key, "$..bool");
         var simpleResult = commands.Toggle(simpleKey);
@@ -397,7 +397,7 @@ public class JsonTests(EndpointsFixture endpointsFixture) : AbstractNRedisStackT
         var simpleKey = keys[1];
 
         await commands.SetAsync(key, "$", new { @bool = true, other = new { @bool = false }, age = 33 });
-        await commands.SetAsync(simpleKey, "$", true);
+        await commands.SetAsync(simpleKey, "$", "true"); // JSON text: a bare true binds to RedisValue, which is the number 1
 
         var result = await commands.ToggleAsync(key, "$..bool");
         var simpleResult = await commands.ToggleAsync(simpleKey);
@@ -1235,10 +1235,36 @@ public class JsonTests(EndpointsFixture endpointsFixture) : AbstractNRedisStackT
     }
 
     [Fact]
+    public void TestJsonGetFrames()
+    {
+        using (var frame = JsonGroup.GetFrame(new RespContext(), "key", ["path"], "indent", "newline", "space"))
+        {
+            Assert.Equal(["JSON.GET", "key", "INDENT", "indent", "NEWLINE", "newline", "SPACE", "space", "path"], (string[]?)new TestHarness().Read(frame.Span));
+        }
+
+        using (var frame = JsonGroup.GetFrame(new RespContext(), "key", ["path1", "path2", "path3"], null, "newline", null))
+        {
+            Assert.Equal(["JSON.GET", "key", "NEWLINE", "newline", "path1", "path2", "path3"], (string[]?)new TestHarness().Read(frame.Span));
+        }
+
+        using (var frame = JsonGroup.SetFrame(new RespContext(), "key", "$", "[1]", When.NotExists, JsonNumericArrayStorage.FP32))
+        {
+            Assert.Equal(["JSON.SET", "key", "$", "[1]", "NX", "FPHA", "FP32"], (string[]?)new TestHarness().Read(frame.Span));
+        }
+
+        using (var frame = JsonGroup.MSetFrame(new RespContext(), [new KeyPathValue("a", "$", "1"), new KeyPathValue("b", "$.x", new { y = 2 })]))
+        {
+            Assert.Equal(["JSON.MSET", "a", "$", "1", "b", "$.x", "{\"y\":2}"], (string[]?)new TestHarness().Read(frame.Span));
+        }
+    }
+
+    [Fact]
     public void TestJsonCommandBuilder()
     {
+#pragma warning disable CS0618 // the obsolete builder reads back the group's frame
         var getBuild1 = JsonCommandBuilder.Get("key", "indent", "newline", "space", "path");
         var getBuild2 = JsonCommandBuilder.Get("key", ["path1", "path2", "path3"], "indent", "newline", "space");
+#pragma warning restore CS0618
         var expectedArgs1 = new object[] { "key", "INDENT", "indent", "NEWLINE", "newline", "SPACE", "space", "path" };
         var expectedArgs2 = new object[] { "key", "INDENT", "indent", "NEWLINE", "newline", "SPACE", "space", "path1", "path2", "path3" };
 

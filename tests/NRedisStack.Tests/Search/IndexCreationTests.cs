@@ -1,3 +1,4 @@
+#pragma warning disable CS0618 // the obsolete builders are still tested: they render the group's request
 using System.Runtime.InteropServices;
 using StackExchange.Redis;
 using NRedisStack.Search;
@@ -47,7 +48,7 @@ public class IndexCreationTests(EndpointsFixture endpointsFixture, ITestOutputHe
             "geoshape1", "GEOSHAPE", "FLAT", INDEXMISSING,
             "vector1", "VECTOR", "FLAT", 0, INDEXMISSING
         };
-        Assert.Equal(expectedArgs, cmd.Args);
+        Assert.Equal(BuilderArgs.Wire(expectedArgs), BuilderArgs.Wire(cmd.Args));
     }
 
     [SkipIfRedisTheory(Comparison.LessThan, "7.3.240")]
@@ -243,7 +244,7 @@ public class IndexCreationTests(EndpointsFixture endpointsFixture, ITestOutputHe
             "numeric1", "NUMERIC", INDEXMISSING, SORTABLE,
             "geo1", "GEO", INDEXMISSING, SORTABLE
         };
-        Assert.Equal(expectedArgs, cmd.Args);
+        Assert.Equal(BuilderArgs.Wire(expectedArgs), BuilderArgs.Wire(cmd.Args));
     }
 
     [SkipIfRedisTheory(Comparison.LessThan, "7.3.240")]
