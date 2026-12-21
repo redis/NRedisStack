@@ -1,4 +1,4 @@
-using NRedisStack.DataTypes;
+﻿using NRedisStack.DataTypes;
 using NRedisStack.Extensions;
 using NRedisStack.Literals.Enums;
 using NRedisStack.RedisStackCommands;
@@ -139,6 +139,9 @@ public static partial class TimeSeriesGroup
 
     [Resp("MAX_COUNT")]
     private static partial RespFragment MaxCountToken { get; }
+
+    [Resp("BLOCK")]
+    private static partial RespFragment BlockToken { get; }
 
     [Resp("ON_DUPLICATE")]
     private static partial RespFragment OnDuplicateToken { get; }
@@ -835,8 +838,8 @@ public static partial class TimeSeriesGroup
     /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
     /// <returns>The samples.</returns>
     /// <remarks>
-    /// The server's <c>BLOCK</c> option is deliberately not offered: a blocking command would hold up every other
-    /// command sharing the connection.
+    /// To wait for samples (the server's <c>BLOCK</c> option), use <see cref="BlockingReadAsync"/>: sent here, a
+    /// blocking command would hold up every other command sharing the connection.
     /// <seealso href="https://redis.io/commands/ts.read"/>
     /// </remarks>
     public static ValueTask<TimeSeriesTuple[]> ReadAsync(this RespTimeSeries timeSeries, RedisKey key, TimeStamp timestamp,
@@ -846,12 +849,68 @@ public static partial class TimeSeriesGroup
         return timeSeries.Context.SendAsync(ref frame, flags.WithRetryCategory(CommandCategories.ReadOnly), TuplesHandler.Instance, cancellationToken);
     }
 
-    internal static RespRequestFrame ReadFrame(RespContext context, RedisKey key, TimeStamp timestamp, long? maxCount)
+    /// <summary>
+    /// <c>TS.READ ... BLOCK</c>: the samples of a time series newer than a timestamp, oldest first, waiting until at least
+    /// <paramref name="minCount"/> of them exist.
+    /// </summary>
+    /// <param name="timeSeries">The command group.</param>
+    /// <param name="key">The name of the series.</param>
+    /// <param name="timestamp">Report samples at or after this one.</param>
+    /// <param name="timeout">How long the server waits; <see cref="TimeSpan.Zero"/> or <see cref="Timeout.InfiniteTimeSpan"/> for ever.</param>
+    /// <param name="minCount">How many qualifying samples to wait for; at least 1.</param>
+    /// <param name="maxCount">The most samples to report.</param>
+    /// <param name="flags">Command flags.</param>
+    /// <param name="cancellationToken">Cancels the wait for a connection, and the command; a command already blocking is released with <c>CLIENT UNBLOCK</c>.</param>
+    /// <returns>The samples: fewer than <paramref name="minCount"/>, or none, if the wait ran out first.</returns>
+    /// <remarks>
+    /// Runs on a connection leased from StackExchange.Redis for the call (<c>LeaseConnectionAsync</c>), so the wait does not
+    /// hold up the shared connection, and the client imposes no timeout of its own; it does hold one of the server's
+    /// <c>ConfigurationOptions.MaxLeasedConnections</c> until it returns. Requires Redis 8.10 or later.
+    /// <seealso href="https://redis.io/commands/ts.read"/>
+    /// </remarks>
+    [System.Diagnostics.CodeAnalysis.Experimental(Experiments.TimeSeriesBlockingRead, UrlFormat = Experiments.UrlFormat)]
+    public static async ValueTask<TimeSeriesTuple[]> BlockingReadAsync(this RespTimeSeries timeSeries, RedisKey key, TimeStamp timestamp,
+        TimeSpan timeout, long minCount = 1, long? maxCount = null, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
+    {
+        // refused before anything is rendered or leased
+        if ((flags & CommandFlags.FireAndForget) != 0)
+        {
+            throw new ArgumentException("A blocking command cannot be fire-and-forget: it holds a connection until it replies.", nameof(flags));
+        }
+
+        if (minCount < 1) throw new ArgumentOutOfRangeException(nameof(minCount), minCount, "BLOCK waits for at least one sample.");
+        if (timeout < TimeSpan.Zero && timeout != Timeout.InfiniteTimeSpan)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout), timeout, "A block time is positive, or TimeSpan.Zero / Timeout.InfiniteTimeSpan to wait for ever.");
+        }
+
+        var frame = ReadFrame(timeSeries.Context, key, timestamp, maxCount, timeout, minCount);
+        try
+        {
+            await using var lease = await new RespDatabaseContext(timeSeries.Context)
+                .LeaseConnectionAsync(key, flags, cancellationToken: cancellationToken).ConfigureAwait(false);
+            return await ((RespContext)lease.Database).SendAsync(
+                ref frame, flags.WithRetryCategory(CommandCategories.ReadOnly), TuplesHandler.Instance, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            frame.Dispose(); // a no-op once sent; returns the buffer if no lease was had
+        }
+    }
+
+    internal static RespRequestFrame ReadFrame(RespContext context, RedisKey key, TimeStamp timestamp, long? maxCount, TimeSpan? block = null, long minCount = 1)
     {
         var cmd = context.Compose($"{ReadCommand}{key}");
         try
         {
             AppendTimeStamp(ref cmd, timestamp);
+            if (block is { } wait)
+            {
+                cmd.AppendFormatted(BlockToken);
+                cmd.AppendFormatted(wait, "msblock"); // milliseconds, rounded up; 0 for ever
+                cmd.AppendFormatted(minCount);
+            }
+
             if (maxCount is { } max)
             {
                 cmd.AppendFormatted(MaxCountToken);

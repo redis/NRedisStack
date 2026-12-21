@@ -1,3 +1,5 @@
+// the blocking methods here are [Obsolete] forwards to StackExchange.Redis's own; these tests pin that they still work
+#pragma warning disable CS0612, CS0618
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Xunit;
@@ -265,7 +267,7 @@ public class CoreTests(EndpointsFixture endpointsFixture) : AbstractNRedisStackT
 
     [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "7.0.0")]
     [MemberData(nameof(EndpointsFixture.Env.StandaloneOnly), MemberType = typeof(EndpointsFixture.Env))]
-    public void TestBZMPopMultiplexerTimeout(string endpointId)
+    public async Task TestBZMPopOutlivesMultiplexerTimeout(string endpointId)
     {
         var configurationOptions = new ConfigurationOptions();
         configurationOptions.SyncTimeout = 1000;
@@ -275,24 +277,40 @@ public class CoreTests(EndpointsFixture endpointsFixture) : AbstractNRedisStackT
         var db = redis.GetDatabase(null);
         db.Execute("FLUSHALL");
 
-        // Server would wait forever, but the multiplexer times out in 1 second.
-        Assert.Throws<RedisTimeoutException>(() => db.BZMPop(0, "my-set", MinMaxModifier.Min));
+        // the wait runs on a leased connection, which the client does not time out: only the server's timeout
+        // applies (here: for ever), so it outlives SyncTimeout and ends when an element arrives
+        var popping = Task.Run(() => db.BZMPop(0, "my-set", MinMaxModifier.Min));
+        await Task.Delay(1500);
+        Assert.False(popping.IsCompleted);
+
+        db.SortedSetAdd("my-set", "a", 1);
+        var result = await popping;
+        Assert.NotNull(result);
+        Assert.Equal("a", result!.Item2[0].Value.ToString());
     }
 
     [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "7.0.0")]
     [MemberData(nameof(EndpointsFixture.Env.StandaloneOnly), MemberType = typeof(EndpointsFixture.Env))]
-    public async Task TestBZMPopMultiplexerTimeoutAsync(string endpointId)
+    public async Task TestBZMPopOutlivesMultiplexerTimeoutAsync(string endpointId)
     {
         var configurationOptions = new ConfigurationOptions();
         configurationOptions.SyncTimeout = 1000;
+        configurationOptions.AsyncTimeout = 1000;
 
         await using var redis = GetConnection(configurationOptions, endpointId);
 
         var db = redis.GetDatabase(null);
         db.Execute("FLUSHALL");
 
-        // Server would wait forever, but the multiplexer times out in 1 second.
-        await Assert.ThrowsAsync<RedisTimeoutException>(async () => await db.BZMPopAsync(0, "my-set", MinMaxModifier.Min));
+        // as above: no client-side timeout on a blocking command, only the server's
+        var popping = db.BZMPopAsync(0, "my-set", MinMaxModifier.Min);
+        await Task.Delay(1500);
+        Assert.False(popping.IsCompleted);
+
+        await db.SortedSetAddAsync("my-set", "a", 1);
+        var result = await popping;
+        Assert.NotNull(result);
+        Assert.Equal("a", result!.Item2[0].Value.ToString());
     }
 
     [SkipIfRedisTheory(Is.Enterprise, Comparison.LessThan, "7.0.0")]

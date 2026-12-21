@@ -482,8 +482,7 @@ public static class TimeSeriesCommandsBuilder
         return LegacyCommand.From(CommandCategories.ReadOnly, ref frame);
     }
 
-    // Note: the server's BLOCK group is intentionally not exposed - blocking does not compose with the
-    // SE.Redis multiplexer - so this only ever builds the immediate-return form.
+    // Only the immediate-return form: BLOCK needs a leased connection, which TimeSeriesGroup.BlockingReadAsync takes.
     public static SerializedCommand Read(string key, TimeStamp timestamp, long? maxCount = null)
     {
         var frame = ReadFrame(LegacyCommand.Context, key, timestamp, maxCount);
