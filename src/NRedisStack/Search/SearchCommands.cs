@@ -227,6 +227,7 @@ public class SearchCommands(IDatabase db, int? defaultDialect = 2)
     /// <inheritdoc/>
     public Tuple<SearchResult, ProfilingInformation> ProfileOnSearch(string indexName, Query q, bool limited = false)
     {
+        SetDefaultDialectIfUnset(q);
         return db.Execute(SearchCommandBuilder.ProfileSearch(indexName, q, limited))
             .ParseProfileSearchResult(q);
     }
