@@ -275,6 +275,7 @@ public class SearchCommandsAsync : ISearchCommandsAsync
     /// <inheritdoc/>
     public async Task<Tuple<SearchResult, ProfilingInformation>> ProfileOnSearchAsync(string indexName, Query q, bool limited = false)
     {
+        SetDefaultDialectIfUnset(q);
         return (await _db.ExecuteAsync(SearchCommandBuilder.ProfileSearch(indexName, q, limited)))
             .ParseProfileSearchResult(q);
     }
@@ -289,6 +290,7 @@ public class SearchCommandsAsync : ISearchCommandsAsync
     /// <inheritdoc/>
     public async Task<Tuple<AggregationResult, ProfilingInformation>> ProfileOnAggregateAsync(string indexName, AggregationRequest query, bool limited = false)
     {
+        SetDefaultDialectIfUnset(query);
         return (await _db.ExecuteAsync(SearchCommandBuilder.ProfileAggregate(indexName, query, limited)))
             .ParseProfileAggregateResult(query);
     }
